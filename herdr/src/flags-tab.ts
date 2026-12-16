@@ -46,7 +46,7 @@ const STATE = `${DIR}/inbox-flags-state.json`
 /**
  * Finds the flags the leads are working with and reads their rollout state from Split with the repo's own read-only tool.
  * A flag counts when a lead's notes name it: the leads write down the flags of the work they hold. The repo's flag
- * names come from its feature-flag files (git, local). Everything is written aside and moved into place only when all
+ * names come from its feature-flag files and from `*_FLAG = '...'` constants in its code (git, local). Everything is written aside and moved into place only when all
  * of it succeeds, so a failed run leaves the last good data.
  */
 const REFRESH = [
@@ -54,7 +54,7 @@ const REFRESH = [
   'cd "$HOME/repo/clickup" || exit 1',
   `mkdir -p "${DIR}"`,
   `pnpm --silent tsx tools/ff/search-codebase.ts > "${CODE}.tmp" || exit 2`,
-  `grep -o '"flag": "[^"]*"' "${CODE}.tmp" | cut -d'"' -f4 | sort -u > "${AGENTS}.names"`,
+  `{ grep -o '"flag": "[^"]*"' "${CODE}.tmp" | cut -d'"' -f4; git grep -hoE "_FLAG[A-Z_]*[[:space:]]*=[[:space:]]*'[a-z][a-z0-9_-]+'" -- '*.ts' | cut -d"'" -f2; } | sort -u > "${AGENTS}.names"`,
   `: > "${AGENTS}.tmp"`,
   'for d in "$HOME"/repo/Factory/memory/*/; do',
   '  l=${d%/}; l=${l:t}',
@@ -111,13 +111,16 @@ export function agentsOf(text: string): Map<string, string[]> {
 /** The flags the leads' notes name that are not released or permanent yet, from the three files, those still rolling out first and then newest first: each one's day added, file, leads and Split state. */
 export function flagsOf(codeText: string, stateText: string, agentsText: string): Flag[] {
   const named = agentsOf(agentsText)
-  const byName = new Map<string, { added: string; file: string }>()
+  // A flag named in a lead's notes counts even when the code list has no entry for it (for example one defined as a
+  // constant in a service file): it then has no date or file.
+  const byName = new Map<string, { added: string; file: string }>([...named.keys()].map(n => [n, { added: '', file: '' }]))
+  const seen = new Set<string>()
   for (const a of parse<Authored>(codeText)) {
     if (typeof a.flag !== 'string' || typeof a.date !== 'string' || !named.has(a.flag)) continue
     const added = a.date.slice(0, 10)
-    const have = byName.get(a.flag)
-    if (have === undefined || added < have.added)
-      byName.set(a.flag, { added, file: typeof a.file === 'string' ? (a.file.split('/').pop() ?? '') : '' })
+    if (seen.has(a.flag) && added >= (byName.get(a.flag)?.added ?? '')) continue
+    seen.add(a.flag)
+    byName.set(a.flag, { added, file: typeof a.file === 'string' ? (a.file.split('/').pop() ?? '') : '' })
   }
   const state = new Map<string, SplitFlag>()
   for (const s of parse<SplitFlag>(stateText)) if (typeof s.name === 'string') state.set(s.name, s)
@@ -194,7 +197,7 @@ export function flagsBlocks(state: FlagsState): Block[] {
         pill: f.rollout,
         tone: rolloutTone(f.rollout),
         envs: f.envs.join('  ·  '),
-        added: `${f.agents.join(', ')}  ·  added ${f.added}${f.file === '' ? '' : ` in ${f.file}`}`,
+        added: f.added === '' ? f.agents.join(', ') : `${f.agents.join(', ')}  ·  added ${f.added}${f.file === '' ? '' : ` in ${f.file}`}`,
       }),
     ),
   ]

@@ -69,3 +69,11 @@ describe('the Flags tab', () => {
     expect(flagsBlocks({ ...NO_FLAGS, error: 'Split did not answer' })[0]).toMatchObject({ kind: 'caption', id: 'flags error' })
   })
 })
+
+describe('a flag with no code entry', () => {
+  test('is kept when a lead names it, with no date or file', () => {
+    const state = JSON.stringify([{ name: 'chat-sync-threads-sd-cleanup', rollout_status: 'Pre-Production', link: 'https://split.example/x', environments: {} }])
+    const flags = flagsOf('[]', state, 'chat-sync-threads-sd-cleanup sync-threads\n')
+    expect(flags.map(f => [f.name, f.added, f.file, f.agents])).toEqual([['chat-sync-threads-sd-cleanup', '', '', ['sync-threads']]])
+  })
+})

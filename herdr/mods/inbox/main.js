@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T17:08:26.848Z. 693710 characters follow.
+// Built at 2026-12-16T17:18:36.483Z. 693958 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -9996,7 +9996,7 @@ var REFRESH = [
   'cd "$HOME/repo/clickup" || exit 1',
   `mkdir -p "${DIR}"`,
   `pnpm --silent tsx tools/ff/search-codebase.ts > "${CODE}.tmp" || exit 2`,
-  `grep -o '"flag": "[^"]*"' "${CODE}.tmp" | cut -d'"' -f4 | sort -u > "${AGENTS}.names"`,
+  `{ grep -o '"flag": "[^"]*"' "${CODE}.tmp" | cut -d'"' -f4; git grep -hoE "_FLAG[A-Z_]*[[:space:]]*=[[:space:]]*'[a-z][a-z0-9_-]+'" -- '*.ts' | cut -d"'" -f2; } | sort -u > "${AGENTS}.names"`,
   `: > "${AGENTS}.tmp"`,
   'for d in "$HOME"/repo/Factory/memory/*/; do',
   "  l=${d%/}; l=${l:t}",
@@ -10044,14 +10044,16 @@ function agentsOf(text) {
 }
 function flagsOf(codeText, stateText, agentsText) {
   const named = agentsOf(agentsText);
-  const byName = new Map;
+  const byName = new Map([...named.keys()].map((n) => [n, { added: "", file: "" }]));
+  const seen = new Set;
   for (const a of parse(codeText)) {
     if (typeof a.flag !== "string" || typeof a.date !== "string" || !named.has(a.flag))
       continue;
     const added = a.date.slice(0, 10);
-    const have = byName.get(a.flag);
-    if (have === undefined || added < have.added)
-      byName.set(a.flag, { added, file: typeof a.file === "string" ? a.file.split("/").pop() ?? "" : "" });
+    if (seen.has(a.flag) && added >= (byName.get(a.flag)?.added ?? ""))
+      continue;
+    seen.add(a.flag);
+    byName.set(a.flag, { added, file: typeof a.file === "string" ? a.file.split("/").pop() ?? "" : "" });
   }
   const state = new Map;
   for (const s of parse(stateText))
@@ -10118,7 +10120,7 @@ function flagsBlocks(state) {
       pill: f.rollout,
       tone: rolloutTone(f.rollout),
       envs: f.envs.join("  ·  "),
-      added: `${f.agents.join(", ")}  ·  added ${f.added}${f.file === "" ? "" : ` in ${f.file}`}`
+      added: f.added === "" ? f.agents.join(", ") : `${f.agents.join(", ")}  ·  added ${f.added}${f.file === "" ? "" : ` in ${f.file}`}`
     }))
   ];
 }

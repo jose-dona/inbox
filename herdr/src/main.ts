@@ -74,6 +74,7 @@ import {
   writeDismissed,
   type UpdatesState,
 } from './updates-tab'
+import { FLAGS_KEY, FLAGS_REFRESH_MS, NO_FLAGS, readFlagsCache, refreshFlags, type FlagsState } from './flags-tab'
 
 const { queueIo, hereIo, run: herdrRun, placeOn } = herdrIo({ exec, hc, readTextFile, writeTextFile, home, appHome })
 
@@ -123,6 +124,8 @@ export default class Inbox extends View {
   tasks: TasksState = NO_TASKS
   /** The Updates tab's state: open, the coordinator's messages, and which the owner dismissed. Herdr-only. */
   updates: UpdatesState = NO_UPDATES
+  /** The Flags tab's state: open, the owner's flags with their rollout, and whether a refresh is under way. Herdr-only. */
+  flags: FlagsState = NO_FLAGS
   lastDraw: LastDraw = NO_DRAW
   timeLeft: ReadonlyMap<string, TimeLeft> = new Map()
   linesAbove: LinesAbove = NO_LINES_ABOVE
@@ -179,6 +182,7 @@ export default class Inbox extends View {
     if (events.some(e => e.type === 'show-tab')) {
       this.tasks = { ...this.tasks, isOpen: false }
       this.updates = { ...this.updates, isOpen: false }
+      this.flags = { ...this.flags, isOpen: false }
     }
     const isMove = events.some(isLookMove)
     if (events.some(e => e.type === 'read')) this.shownRead = this.queue.shown
@@ -396,6 +400,7 @@ export default class Inbox extends View {
     const at = Date.now()
     const isStale = this.tasks.readAt === null || at - this.tasks.readAt >= TASKS_REFRESH_MS
     this.updates = { ...this.updates, isOpen: false }
+    this.flags = { ...this.flags, isOpen: false }
     this.tasks = isStale ? { ...this.tasks, isOpen: true, readAt: at } : { ...this.tasks, isOpen: true }
     if (isStale)
       void readBoardTasksThroughShell(exec).then(read => {
@@ -420,6 +425,7 @@ export default class Inbox extends View {
     const at = Date.now()
     const isStale = this.updates.readAt === null || at - this.updates.readAt >= UPDATES_REFRESH_MS
     this.tasks = { ...this.tasks, isOpen: false }
+    this.flags = { ...this.flags, isOpen: false }
     this.updates = isStale ? { ...this.updates, isOpen: true, readAt: at } : { ...this.updates, isOpen: true }
     if (isStale)
       void readUpdatesThroughShell(exec).then(read => {
@@ -427,6 +433,33 @@ export default class Inbox extends View {
         cx.notify()
       })
     cx.notify()
+  }
+
+  /**
+   * Opens the Flags tab. The last good data shows at once; a refresh from the repo and Split runs in the background when
+   * the last one is old, because it takes about half a minute.
+   */
+  openFlags(cx: Context): void {
+    const at = Date.now()
+    const isStale = this.flags.readAt === null || at - this.flags.readAt >= FLAGS_REFRESH_MS
+    this.tasks = { ...this.tasks, isOpen: false }
+    this.updates = { ...this.updates, isOpen: false }
+    this.flags = { ...this.flags, isOpen: true, ...(isStale ? { readAt: at, isRefreshing: true } : {}) }
+    void readFlagsCache(exec).then(flags => {
+      if (flags !== null) this.flags = { ...this.flags, flags }
+      cx.notify()
+    })
+    if (isStale)
+      void refreshFlags(exec).then(async error => {
+        const flags = error === null ? await readFlagsCache(exec) : this.flags.flags
+        this.flags = { ...this.flags, flags, isRefreshing: false, error }
+        cx.notify()
+      })
+    cx.notify()
+  }
+
+  closeFlags(): void {
+    if (this.flags.isOpen) this.flags = { ...this.flags, isOpen: false }
   }
 
   closeUpdates(): void {
@@ -456,6 +489,11 @@ export default class Inbox extends View {
     if (key === UPDATES_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
       cx.stop_propagation()
       this.openUpdates(cx)
+      return
+    }
+    if (key === FLAGS_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
+      cx.stop_propagation()
+      this.openFlags(cx)
       return
     }
     if (this.scopes.isPinned() || scopeMenuKey) {

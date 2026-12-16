@@ -93,6 +93,7 @@ export function tabsEl(
   p: Paint,
   tasks: TasksCell | null = null,
   updates: TasksCell | null = null,
+  flags: TasksCell | null = null,
 ): Element {
   const { t } = p
   const tabs = tabFlags.hideStatus ? allTabs.filter(tab => tab.id !== 'overview') : allTabs
@@ -132,6 +133,7 @@ export function tabsEl(
     )
     .when(tasks !== null, e => e.child(tasksCellEl(tasks!, p)))
     .when(updates !== null, e => e.child(tasksCellEl(updates!, p, 'tab updates')))
+    .when(flags !== null, e => e.child(tasksCellEl(flags!, p, 'tab flags')))
     .child(div().flex_1())
     .child(
       h_flex()

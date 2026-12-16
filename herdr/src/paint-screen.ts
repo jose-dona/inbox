@@ -34,6 +34,7 @@ export function inboxScreenEl(args: {
   tabs: DrawnTab[]
   tasksCell?: TasksCell | null
   updatesCell?: TasksCell | null
+  flagsCell?: TasksCell | null
   banners: BannerView[]
   trimmedNote: string | null
   blocks: Block[]
@@ -54,7 +55,7 @@ export function inboxScreenEl(args: {
     .when(focus !== null, e => (focus ? e.track_focus(focus) : e))
     .on_key_down((event, keyCx) => args.onKey(event.keystroke, keyCx))
     .when(Boolean(header), e => e.child(header!))
-    .child(fitEl('tabs', paint, tabsEl(tabs, isHelpShown, paint, args.tasksCell ?? null, args.updatesCell ?? null)))
+    .child(fitEl('tabs', paint, tabsEl(tabs, isHelpShown, paint, args.tasksCell ?? null, args.updatesCell ?? null, args.flagsCell ?? null)))
     .child(
       fitEl(
         'chrome',

@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T07:10:54.328Z. 685288 characters follow.
+// Built at 2026-12-16T16:46:48.549Z. 693088 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -8344,7 +8344,7 @@ function tasksCellEl(cell, p, id = "tab tasks") {
   const { t } = p;
   return h_flex2().id(id).h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(cell.badge ? `${cell.label}, ${cell.badge}` : cell.label).when(cell.isSelected, (e) => e.bg(t.raised).text_color(t.foreground).font_semibold()).when(!cell.isSelected, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).on_click((_e, cx) => cell.onPick(cx)).child(cell.label).when(cell.badge !== null, (e) => e.child(div4().font_normal().pl(SMALL_GAP).child(cell.badge ?? "")));
 }
-function tabsEl(allTabs, isHelpShown, p, tasks = null, updates = null) {
+function tabsEl(allTabs, isHelpShown, p, tasks = null, updates = null, flags = null) {
   const { t } = p;
   const tabs = tabFlags.hideStatus ? allTabs.filter((tab) => tab.id !== "overview") : allTabs;
   const wordsWidth = p.heights.widthOf(TAB_WORDS);
@@ -8354,7 +8354,7 @@ function tabsEl(allTabs, isHelpShown, p, tasks = null, updates = null) {
     const isTabSelected = tab.isSelected && !isHelpShown;
     const isCountGone = tab.count === "fading" || tab.count === "closing";
     return h_flex2().id(`tab ${tab.id}`).h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(tab.badge && !isCountGone ? `${tab.label}, ${tab.badge}` : tab.label).when(isTabSelected, (e) => e.bg(t.raised).text_color(t.foreground).font_semibold()).when(!isTabSelected, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).when(naming === "symbols", (e) => e.tooltip(tab.label)).on_click((_e, cx) => p.pick(tab.id, cx)).child(tabName(tab, naming)).when(tab.badge !== null, (e) => e.child(countEl(tab, p)));
-  })).when(tasks !== null, (e) => e.child(tasksCellEl(tasks, p))).when(updates !== null, (e) => e.child(tasksCellEl(updates, p, "tab updates"))).child(div4().flex_1()).child(h_flex2().id("help").h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(helpButton.label).when(isHelpShown, (e) => e.bg(t.raised).text_color(t.foreground)).when(!isHelpShown, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).on_click((_e, cx) => p.press(helpButton, cx)).child(helpIconEl(t, isHelpShown))).child(tabWordsEl(tabs, p));
+  })).when(tasks !== null, (e) => e.child(tasksCellEl(tasks, p))).when(updates !== null, (e) => e.child(tasksCellEl(updates, p, "tab updates"))).when(flags !== null, (e) => e.child(tasksCellEl(flags, p, "tab flags"))).child(div4().flex_1()).child(h_flex2().id("help").h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(helpButton.label).when(isHelpShown, (e) => e.bg(t.raised).text_color(t.foreground)).when(!isHelpShown, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).on_click((_e, cx) => p.press(helpButton, cx)).child(helpIconEl(t, isHelpShown))).child(tabWordsEl(tabs, p));
 }
 var TAB_WORDS = "tab words";
 function tabWordsEl(tabs, p) {
@@ -9568,8 +9568,8 @@ function listEl({ p, scroll, place, cx, rows, onHeight, onUse, onClick }) {
 }
 
 // src/paint-scope.ts
-import { div as div27 } from "gpui-kit";
-import { h_flex as h_flex16, v_flex as v_flex15 } from "gpui-base";
+import { div as div28 } from "gpui-kit";
+import { h_flex as h_flex17, v_flex as v_flex16 } from "gpui-base";
 
 // ../core/domain/factory-tasks.ts
 var STAGE_OF_STATUS = {
@@ -9979,6 +9979,120 @@ function updatesBlocks(state, now = Date.now()) {
       ].filter((part) => part !== "").join(" · "),
       ago: shortAgo(Math.max(0, now - u.at)),
       label: "Dismiss"
+    }))
+  ];
+}
+
+// src/flags-tab.ts
+var NO_FLAGS = { isOpen: false, flags: null, readAt: null, isRefreshing: false, error: null };
+var FLAGS_REFRESH_MS = 10 * 60000;
+var FLAGS_KEY = "7";
+var DIR = "$HOME/.config/herdr-app/data";
+var AUTHORED = `${DIR}/inbox-flags-authored.json`;
+var STATE = `${DIR}/inbox-flags-state.json`;
+var REFRESH = [
+  'source "$HOME/.zshrc" >/dev/null 2>&1',
+  'cd "$HOME/repo/clickup" || exit 1',
+  `mkdir -p "${DIR}"`,
+  "A=$(git config user.email) || exit 1",
+  `pnpm --silent tsx tools/ff/search-codebase.ts --author "$A" > "${AUTHORED}.tmp" || exit 2`,
+  `AN=$(grep -o '"flag": "[^"]*"' "${AUTHORED}.tmp" | cut -d'"' -f4 | sort -u | tr '\\n' ' ')`,
+  `H=$(git log --author="$A" --grep='claude.ai/code/session_' --format=%H -- '*feature-flag*' | tr '\\n' ' ')`,
+  `O=$(for h in \${=H}; do git show -U0 $h -- '*feature-flag*' | grep '^+[^+]'; done | grep -o "'[a-z0-9][a-z0-9_-]*'" | tr -d "'" | sort -u | tr '\\n' ' ')`,
+  `N=$(print -l \${=AN} | grep -Fx -f <(print -l \${=O}) | tr '\\n' ' ')`,
+  '[ -n "$N" ] || exit 3',
+  `FLAGS="$N" python3 -c 'import json,os,sys;k=set(os.environ["FLAGS"].split());p=sys.argv[1];d=json.load(open(p));json.dump([x for x in d if x["flag"] in k],open(p,"w"))' "${AUTHORED}.tmp"`,
+  `pnpm --silent tsx tools/ff/fetch-flags.ts --names \${=N} > "${STATE}.tmp" || exit 4`,
+  `mv "${AUTHORED}.tmp" "${AUTHORED}" && mv "${STATE}.tmp" "${STATE}"`
+].join(`
+`);
+var REFRESH_FAILURES = {
+  1: "the ClickUp repo or its git email was not found",
+  2: "the search of the repo for your flags failed",
+  3: "no flags created by the agents were found in the repo",
+  4: "Split did not answer (check HARNESS_TOKEN in ~/.zshrc)"
+};
+function envSummary(e) {
+  if (e.killed === true)
+    return "killed";
+  if (e.configured !== true)
+    return "not set";
+  const parts = Object.entries(e.default_rule ?? {}).sort((a, b) => b[1] - a[1]).map(([treatment, size]) => `${treatment} ${size}%`);
+  return parts.length > 0 ? parts.join(", ") : "set";
+}
+var parse = (text) => {
+  try {
+    const v = JSON.parse(text);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+function flagsOf(authoredText, stateText) {
+  const byName = new Map;
+  for (const a of parse(authoredText)) {
+    if (typeof a.flag !== "string" || typeof a.date !== "string")
+      continue;
+    const added = a.date.slice(0, 10);
+    const have = byName.get(a.flag);
+    if (have === undefined || added < have.added)
+      byName.set(a.flag, { added, file: typeof a.file === "string" ? a.file.split("/").pop() ?? "" : "" });
+  }
+  const state = new Map;
+  for (const s of parse(stateText))
+    if (typeof s.name === "string")
+      state.set(s.name, s);
+  return [...byName.entries()].map(([name, { added, file }]) => {
+    const s = state.get(name);
+    return {
+      name,
+      url: typeof s?.link === "string" ? s.link : "",
+      rollout: s === undefined ? "not in Split" : typeof s.rollout_status === "string" ? s.rollout_status : "unknown",
+      added,
+      file,
+      envs: Object.entries(s?.environments ?? {}).map(([env, e]) => `${env}: ${envSummary(e)}`)
+    };
+  }).sort((a, b) => b.added.localeCompare(a.added) || a.name.localeCompare(b.name));
+}
+function rolloutTone(rollout) {
+  const r = rollout.toLowerCase();
+  if (r.includes("releas") || r.includes("full") || r.includes("100"))
+    return "success";
+  if (r.includes("roll") || r.includes("ramp"))
+    return "warning";
+  return "muted";
+}
+var read3 = (exec, path) => exec("zsh", ["-c", `cat "${path}"`], { timeout: 5000 }).then((r) => r.code === 0 ? r.stdout : "", () => "");
+async function readFlagsCache(exec) {
+  const [authored, state] = await Promise.all([read3(exec, AUTHORED), read3(exec, STATE)]);
+  return authored === "" ? null : flagsOf(authored, state);
+}
+async function refreshFlags(exec) {
+  const r = await exec("zsh", ["-lc", REFRESH], { timeout: 240000 }).catch(() => null);
+  if (r === null)
+    return "the refresh did not finish";
+  return r.code === 0 ? null : REFRESH_FAILURES[r.code] ?? `the refresh failed (exit ${r.code})`;
+}
+var flagCount = (state) => state.flags?.length ?? 0;
+var caption3 = (id, text) => ({ kind: "caption", id, text });
+function flagsBlocks(state) {
+  const note = state.error !== null ? [caption3("flags error", `The flags did not refresh: ${state.error}.`)] : [];
+  if (state.flags === null)
+    return [...note, caption3("flags loading", state.isRefreshing ? "Finding the flags the agents created and reading their rollout from Split..." : "No flags yet.")];
+  if (state.flags.length === 0)
+    return [...note, caption3("flags empty", "No flags created by the agents were found.")];
+  return [
+    ...note,
+    ...state.isRefreshing ? [caption3("flags refreshing", "Refreshing from Split...")] : [],
+    ...state.flags.map((f) => ({
+      kind: "flag",
+      id: `flag ${f.name}`,
+      name: f.name,
+      url: f.url,
+      pill: f.rollout,
+      tone: rolloutTone(f.rollout),
+      envs: f.envs.join("  ·  "),
+      added: `added ${f.added}${f.file === "" ? "" : ` in ${f.file}`}`
     }))
   ];
 }
@@ -12133,11 +12247,11 @@ function moveRows(blocks, last, now, isFirst, isInput = false, sizes = NO_SIZES,
 }
 
 // src/paint-screen.ts
-import { v_flex as v_flex14 } from "gpui-base";
+import { v_flex as v_flex15 } from "gpui-base";
 
 // src/paint-blocks.ts
-import { div as div26 } from "gpui-kit";
-import { h_flex as h_flex15, v_flex as v_flex13 } from "gpui-base";
+import { div as div27 } from "gpui-kit";
+import { h_flex as h_flex16, v_flex as v_flex14 } from "gpui-base";
 
 // src/paint-field.ts
 import { div as div10 } from "gpui-kit";
@@ -12883,12 +12997,27 @@ function updatesBarEl(b, p) {
   }).child(b.label)));
 }
 
+// src/paint-flag.ts
+import { div as div26 } from "gpui-kit";
+import { h_flex as h_flex15, v_flex as v_flex13 } from "gpui-base";
+function flagEl(b, p) {
+  const { t } = p;
+  const tone = colorOf(t, b.tone);
+  const isLinked = b.url !== "";
+  const name = div26().id(`flag link ${b.name}`).min_w(0).font_semibold().whitespace_normal();
+  const linked = isLinked ? name.text_color(t.ansi4).cursor_pointer().hover((s) => s.opacity(0.7)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    p.open(b.url);
+  }) : name.text_color(t.foreground);
+  return div26().pl(EDGE).pr(EDGE).child(v_flex13().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(h_flex15().gap(8).items_center().child(div26().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).child(linked.child(b.name))).child(div26().min_w(0).whitespace_normal().text_color(t.foreground).child(b.envs === "" ? "No environments configured." : b.envs)).child(div26().text_color(t.muted).child(b.added)));
+}
+
 // src/paint-blocks.ts
 function prEl(b, p, isInert) {
   const { t } = p;
-  const title = h_flex15().items_start().child(div26().flex_1().min_w(0).font_semibold().whitespace_normal().child(b.title)).when(!p.isNarrow, (e) => e.child(div26().flex_none().ml(INSET).text_color(t.muted).child(b.number)));
+  const title = h_flex16().items_start().child(div27().flex_1().min_w(0).font_semibold().whitespace_normal().child(b.title)).when(!p.isNarrow, (e) => e.child(div27().flex_none().ml(INSET).text_color(t.muted).child(b.number)));
   const statusParts = (l) => [
-    ...p.isNarrow ? [div26().flex_none().text_color(t.muted).child(b.number)] : [],
+    ...p.isNarrow ? [div27().flex_none().text_color(t.muted).child(b.number)] : [],
     ...l.status ? [statusPartEl(l.status.text).text_color(colorOf(t, l.status.tone))] : [],
     ...l.unlisted.map((u) => statusPartEl(u).text_color(t.muted))
   ];
@@ -12898,34 +13027,34 @@ function prEl(b, p, isInert) {
     result: (f) => feedbackEl(f, t)
   });
   const warning = warningBoxEl(b.id, b.warning, p, (text) => lineEl(text, colorOf(t, "error"), 0).pt(CONTROL_GAP));
-  return v_flex13().pl(EDGE).pr(EDGE).child(sizeEl(prHeadId(b.id), p, title)).child(prStatusEl(b, p, (l) => div26().pt(INSIDE_GAP).child(partedEl(statusParts(l), t.muted)))).children([...tail.slice(0, 1), warning, ...tail.slice(1)]);
+  return v_flex14().pl(EDGE).pr(EDGE).child(sizeEl(prHeadId(b.id), p, title)).child(prStatusEl(b, p, (l) => div27().pt(INSIDE_GAP).child(partedEl(statusParts(l), t.muted)))).children([...tail.slice(0, 1), warning, ...tail.slice(1)]);
 }
 function textLineEl(b, p, isInert) {
   const { t } = p;
-  return v_flex13().pl(EDGE).pr(EDGE).child(warningBoxEl(b.id, b.warning ?? null, p, (text) => lineEl(text, colorOf(t, "error"), 0).pb(LIST_GAP))).child(h_flex15().gap(CONTROL_GAP).items_center().child(div26().flex_1().min_w(0).whitespace_normal().child(b.text ?? "")).when(b.buttons.length > 0, (e) => e.child(h_flex15().flex_none().gap(CONTROL_GAP).children(b.buttons.map((x) => buttonEl(x, p, isInert)))))).when(b.under !== null, (e) => e.child(lineEl(b.under ?? "", t.muted, 0))).when(b.feedback !== null, (e) => e.child(feedbackEl(b.feedback, t)));
+  return v_flex14().pl(EDGE).pr(EDGE).child(warningBoxEl(b.id, b.warning ?? null, p, (text) => lineEl(text, colorOf(t, "error"), 0).pb(LIST_GAP))).child(h_flex16().gap(CONTROL_GAP).items_center().child(div27().flex_1().min_w(0).whitespace_normal().child(b.text ?? "")).when(b.buttons.length > 0, (e) => e.child(h_flex16().flex_none().gap(CONTROL_GAP).children(b.buttons.map((x) => buttonEl(x, p, isInert)))))).when(b.under !== null, (e) => e.child(lineEl(b.under ?? "", t.muted, 0))).when(b.feedback !== null, (e) => e.child(feedbackEl(b.feedback, t)));
 }
 function countEls(b, left, p) {
   const fade = countFade(b.count, left, p.now);
   if (fade === null)
     return [];
   const name = `count ${b.id}`;
-  const el = div26().id(name).text_color(p.t.muted).child(`${SEP}${fade.count}`);
+  const el = div27().id(name).text_color(p.t.muted).child(`${SEP}${fade.count}`);
   return [fadeEl(el, name, fade.opacity, fade, p)];
 }
 function headingEl(b, p, isInert) {
   if (b.isLabel)
     return labelEl2(b, p, isInert);
   const { t } = p;
-  const buttons = h_flex15().flex_none().gap(CONTROL_GAP).items_center().children(b.buttons.map((x) => buttonEl(x, p, isInert)));
-  return h_flex15().pl(EDGE).pr(EDGE).items_center().when(b.mark !== null, (e) => e.child(markEl(b.mark, t))).child(div26().min_w(0).whitespace_normal().font_semibold().child(b.text)).children(countEls(b, p.motion.get(b.id)?.countLeft ?? null, p)).child(div26().flex_1()).when(b.aside !== undefined, (e) => e.child(div26().flex_none().ml(INSET).font_family(p.mono).text_color(t.muted).child(b.aside ?? ""))).child(buttons);
+  const buttons = h_flex16().flex_none().gap(CONTROL_GAP).items_center().children(b.buttons.map((x) => buttonEl(x, p, isInert)));
+  return h_flex16().pl(EDGE).pr(EDGE).items_center().when(b.mark !== null, (e) => e.child(markEl(b.mark, t))).child(div27().min_w(0).whitespace_normal().font_semibold().child(b.text)).children(countEls(b, p.motion.get(b.id)?.countLeft ?? null, p)).child(div27().flex_1()).when(b.aside !== undefined, (e) => e.child(div27().flex_none().ml(INSET).font_family(p.mono).text_color(t.muted).child(b.aside ?? ""))).child(buttons);
 }
 var countsEl = (counts, t) => {
-  const items = counts.items.map((c) => h_flex15().flex_none().children([
-    div26().flex_none().text_color(colorOf(t, c.mark.tone)).child(c.mark.text),
+  const items = counts.items.map((c) => h_flex16().flex_none().children([
+    div27().flex_none().text_color(colorOf(t, c.mark.tone)).child(c.mark.text),
     statusPartEl(`${NO_BREAK_SPACE}${c.text}`).text_color(t.muted)
   ]));
   const [first, ...rest] = items;
-  const head = h_flex15().flex_wrap().min_w(0).children([...wordEls(counts.label, t.muted), ...first ? [first] : []]);
+  const head = h_flex16().flex_wrap().min_w(0).children([...wordEls(counts.label, t.muted), ...first ? [first] : []]);
   return partedEl([head, ...rest], t.muted);
 };
 function foldEl(b, p, isInert) {
@@ -12940,7 +13069,7 @@ function foldEl(b, p, isInert) {
   };
   const fold = b.kind === "fold" ? b : null;
   const mark = fold?.mark;
-  return nestedEl(h_flex15().id(`fold ${b.id}`), mark === undefined ? b.depth : 0).pl(mark === undefined && fold?.isAtEdge !== true ? TEXT_X : EDGE).py(padOf(b)).items_start().text_color(fold?.level === "faint" ? faintOf(t) : t.muted).accessibility_label(b.text).when(!isInert, (e) => e.on_click((e, cx) => p.press(press, cx, e.modifiers.alt))).when(mark !== undefined, (e) => e.child(markEl(mark ?? null, t))).child(fold?.counts ? countsEl(fold.counts, t) : div26().min_w(0).whitespace_normal().child(b.text)).when(fold !== null, (e) => e.child(foldChevronEl(t, { isOpen: fold?.isOpen ?? false, isLive: !isInert, level: fold?.level ?? "muted" })));
+  return nestedEl(h_flex16().id(`fold ${b.id}`), mark === undefined ? b.depth : 0).pl(mark === undefined && fold?.isAtEdge !== true ? TEXT_X : EDGE).py(padOf(b)).items_start().text_color(fold?.level === "faint" ? faintOf(t) : t.muted).accessibility_label(b.text).when(!isInert, (e) => e.on_click((e, cx) => p.press(press, cx, e.modifiers.alt))).when(mark !== undefined, (e) => e.child(markEl(mark ?? null, t))).child(fold?.counts ? countsEl(fold.counts, t) : div27().min_w(0).whitespace_normal().child(b.text)).when(fold !== null, (e) => e.child(foldChevronEl(t, { isOpen: fold?.isOpen ?? false, isLive: !isInert, level: fold?.level ?? "muted" })));
 }
 function blockEl(b, p) {
   const { t } = p;
@@ -12969,7 +13098,7 @@ function blockEl(b, p) {
     const height = p.heights.get(b.id);
     const startsAt = (p.boxes.at(contentBoxId(b.id, m)) ?? p.now) + enterDelayMs(height ?? 0);
     const opening = isShownAsOpening ? { isOpen: m.box === "open" && height !== undefined, startsAt } : keepsButtonsFade;
-    return div26().pl(b.isAtEdge ? EDGE : TEXT_X).pr(EDGE).child(fieldEl(b.field, p, 0, isLeaving, opening));
+    return div27().pl(b.isAtEdge ? EDGE : TEXT_X).pr(EDGE).child(fieldEl(b.field, p, 0, isLeaving, opening));
   }
   if (b.kind === "note")
     return noteEl(b, t, (b.buttons ?? []).map((x) => buttonEl(x, p, isLeaving)));
@@ -12979,21 +13108,23 @@ function blockEl(b, p) {
     return updateEl(b, p);
   if (b.kind === "updates-bar")
     return updatesBarEl(b, p);
+  if (b.kind === "flag")
+    return flagEl(b, p);
   if (b.kind === "caption")
-    return div26().pl(EDGE).pr(EDGE).text_color(t.muted).child(b.text);
+    return div27().pl(EDGE).pr(EDGE).text_color(t.muted).child(b.text);
   if (b.kind === "banner")
     return bannerEl(b.banner, t, b.buttons.map((x) => buttonEl(x, p, isLeaving, false, bannerFillOf(b.banner, t))), b.feedback ? feedbackEl(b.feedback, t) : null, b.after);
-  return div26();
+  return div27();
 }
 
 // src/paint-screen.ts
 function rootScreenEl(t, onWidth) {
-  return v_flex14().id("inbox").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(TEXT).line_height(LINE).on_size_change(onWidth);
+  return v_flex15().id("inbox").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(TEXT).line_height(LINE).on_size_change(onWidth);
 }
 function inboxScreenEl(args) {
   const { root, focus, header, overlay, tabs, banners, trimmedNote, blocks, isHelpShown, tab, paint, scroll, cx } = args;
   const { t } = paint;
-  return root.when(focus !== null, (e) => focus ? e.track_focus(focus) : e).on_key_down((event, keyCx) => args.onKey(event.keystroke, keyCx)).when(Boolean(header), (e) => e.child(header)).child(fitEl("tabs", paint, tabsEl(tabs, isHelpShown, paint, args.tasksCell ?? null, args.updatesCell ?? null))).child(fitEl("chrome", paint, v_flex14().children(banners.map((b) => bannerEl(b, t).mt(EDGE))).when(trimmedNote !== null, (e) => e.child(sessionNoteEl(trimmedNote ?? "", t))))).child(listEl({
+  return root.when(focus !== null, (e) => focus ? e.track_focus(focus) : e).on_key_down((event, keyCx) => args.onKey(event.keystroke, keyCx)).when(Boolean(header), (e) => e.child(header)).child(fitEl("tabs", paint, tabsEl(tabs, isHelpShown, paint, args.tasksCell ?? null, args.updatesCell ?? null, args.flagsCell ?? null))).child(fitEl("chrome", paint, v_flex15().children(banners.map((b) => bannerEl(b, t).mt(EDGE))).when(trimmedNote !== null, (e) => e.child(sessionNoteEl(trimmedNote ?? "", t))))).child(listEl({
     p: paint,
     scroll,
     place: isHelpShown ? "help" : tab,
@@ -13105,9 +13236,9 @@ async function writeLook(io, appHome, ended) {
 // src/paint-scope.ts
 function scopeBarEl(bar, menuOpen, onToggleMenu, onJumpAll, p) {
   if (!bar.showBar)
-    return div27().id("scope-bar-empty");
+    return div28().id("scope-bar-empty");
   const { t } = p;
-  return h_flex16().id("scope-bar").flex_none().px(EDGE).pt(EDGE).gap(SMALL_GAP).items_center().child(h_flex16().id("scope-trigger").h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().min_w(0).rounded(TAB_RADIUS).border_1().border_color(menuOpen ? t.muted : t.border).bg(menuOpen ? t.selected : t.raised).text_color(t.foreground).accessibility_label(bar.triggerAsks > 0 ? `${bar.triggerLabel}, ${bar.triggerAsks} asks` : bar.triggerDetail ? `${bar.triggerLabel}, ${bar.triggerDetail}` : bar.triggerLabel).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onToggleMenu(cx)).child(div27().min_w(0).truncate().font_semibold().child(bar.triggerLabel)).when(bar.triggerDetail !== null, (e) => e.child(div27().flex_none().font_normal().text_color(faintOf(t)).child(`· ${bar.triggerDetail ?? ""}`))).when(bar.triggerAsks > 0, (e) => e.child(div27().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(bar.triggerAsks)))).child(chevronEl(menuOpen, t, false, t.muted))).child(div27().flex_1()).when(bar.elsewhereAsks > 0, (e) => e.child(h_flex16().id("scope-elsewhere").flex_none().h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).text_color(colorOf(t, "needsYou")).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onJumpAll(cx)).child(`+${bar.elsewhereAsks} elsewhere`)));
+  return h_flex17().id("scope-bar").flex_none().px(EDGE).pt(EDGE).gap(SMALL_GAP).items_center().child(h_flex17().id("scope-trigger").h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().min_w(0).rounded(TAB_RADIUS).border_1().border_color(menuOpen ? t.muted : t.border).bg(menuOpen ? t.selected : t.raised).text_color(t.foreground).accessibility_label(bar.triggerAsks > 0 ? `${bar.triggerLabel}, ${bar.triggerAsks} asks` : bar.triggerDetail ? `${bar.triggerLabel}, ${bar.triggerDetail}` : bar.triggerLabel).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onToggleMenu(cx)).child(div28().min_w(0).truncate().font_semibold().child(bar.triggerLabel)).when(bar.triggerDetail !== null, (e) => e.child(div28().flex_none().font_normal().text_color(faintOf(t)).child(`· ${bar.triggerDetail ?? ""}`))).when(bar.triggerAsks > 0, (e) => e.child(div28().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(bar.triggerAsks)))).child(chevronEl(menuOpen, t, false, t.muted))).child(div28().flex_1()).when(bar.elsewhereAsks > 0, (e) => e.child(h_flex17().id("scope-elsewhere").flex_none().h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).text_color(colorOf(t, "needsYou")).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onJumpAll(cx)).child(`+${bar.elsewhereAsks} elsewhere`)));
 }
 function scopeMenuOverlayEl(bar, selectedIndex, onSelect, onClose, p) {
   const { t } = p;
@@ -13116,13 +13247,13 @@ function scopeMenuOverlayEl(bar, selectedIndex, onSelect, onClose, p) {
   bar.menuItems.forEach((item, index) => {
     if (item.section !== prevSection && item.section !== "views") {
       const heading = item.section === "needsYou" ? "Needs you" : "Fleets";
-      rows.push(div27().px(INSET).pt(CONTROL_GAP).text_color(faintOf(t)).child(heading));
+      rows.push(div28().px(INSET).pt(CONTROL_GAP).text_color(faintOf(t)).child(heading));
     }
     prevSection = item.section;
     const isHighlighted = index === selectedIndex;
-    rows.push(h_flex16().id(`scope-option-${item.id}`).h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().when(isHighlighted, (e) => e.bg(t.selected)).when(!isHighlighted, (e) => e.hover((s) => s.bg(t.hover))).on_click((_e, cx) => onSelect(item.scope, cx)).child(div27().w(14).flex_none().text_color(t.muted).child(item.isActive ? "✓" : "")).child(h_flex16().flex_1().min_w(0).gap(SMALL_GAP).items_center().child(div27().when(Boolean(item.detail), (e) => e.flex_none()).when(!item.detail, (e) => e.min_w(0).truncate()).when(item.isActive, (e) => e.font_semibold()).text_color(t.foreground).child(item.label)).when(Boolean(item.detail), (e) => e.child(div27().min_w(0).truncate().text_color(faintOf(t)).child(item.detail ?? "")))).when(item.asksCount > 0, (e) => e.child(div27().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(item.asksCount)))).when(item.asksCount === 0 && item.sessionsCount > 1, (e) => e.child(div27().flex_none().text_color(faintOf(t)).child(String(item.sessionsCount)))));
+    rows.push(h_flex17().id(`scope-option-${item.id}`).h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().when(isHighlighted, (e) => e.bg(t.selected)).when(!isHighlighted, (e) => e.hover((s) => s.bg(t.hover))).on_click((_e, cx) => onSelect(item.scope, cx)).child(div28().w(14).flex_none().text_color(t.muted).child(item.isActive ? "✓" : "")).child(h_flex17().flex_1().min_w(0).gap(SMALL_GAP).items_center().child(div28().when(Boolean(item.detail), (e) => e.flex_none()).when(!item.detail, (e) => e.min_w(0).truncate()).when(item.isActive, (e) => e.font_semibold()).text_color(t.foreground).child(item.label)).when(Boolean(item.detail), (e) => e.child(div28().min_w(0).truncate().text_color(faintOf(t)).child(item.detail ?? "")))).when(item.asksCount > 0, (e) => e.child(div28().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(item.asksCount)))).when(item.asksCount === 0 && item.sessionsCount > 1, (e) => e.child(div28().flex_none().text_color(faintOf(t)).child(String(item.sessionsCount)))));
   });
-  return div27().id("scope-menu-layer").absolute().inset_0().child(div27().id("scope-menu-scrim").absolute().inset_0().on_click((_e, cx) => onClose(cx))).child(v_flex15().id("scope-menu").absolute().top(EDGE + BUTTON_H + CONTROL_GAP).left(EDGE).right(EDGE).max_h(320).overflow_y_scroll().rounded(BOX_RADIUS).border_1().border_color(t.border).bg(t.raised).py(CONTROL_GAP).children(rows));
+  return div28().id("scope-menu-layer").absolute().inset_0().child(div28().id("scope-menu-scrim").absolute().inset_0().on_click((_e, cx) => onClose(cx))).child(v_flex16().id("scope-menu").absolute().top(EDGE + BUTTON_H + CONTROL_GAP).left(EDGE).right(EDGE).max_h(320).overflow_y_scroll().rounded(BOX_RADIUS).border_1().border_color(t.border).bg(t.raised).py(CONTROL_GAP).children(rows));
 }
 function renderInboxView(host, env, cx) {
   const { t, mono, zoom } = env;
@@ -13155,6 +13286,7 @@ function renderInboxView(host, env, cx) {
     pick: (tab, pickCx) => {
       host.closeTasks();
       host.closeUpdates();
+      host.closeFlags();
       if (pinned)
         host.scopes.pickTab(tab, pickCx);
       else
@@ -13232,6 +13364,7 @@ function renderInboxView(host, env, cx) {
   };
   const isTasksOpen = host.tasks.isOpen && !helpShown;
   const isUpdatesOpen = host.updates.isOpen && !helpShown;
+  const isFlagsOpen = host.flags.isOpen && !helpShown;
   const updateCount = unreadCount(host.updates);
   const taskCount = openTaskCount(host.tasks.read);
   const drawn = inboxScreenEl({
@@ -13239,11 +13372,11 @@ function renderInboxView(host, env, cx) {
     focus: host.focus,
     header,
     overlay,
-    tabs: isTasksOpen || isUpdatesOpen ? tabs.map((t) => ({ ...t, isSelected: false })) : tabs,
+    tabs: isTasksOpen || isUpdatesOpen || isFlagsOpen ? tabs.map((t) => ({ ...t, isSelected: false })) : tabs,
     tasksCell: {
       label: "Tasks",
       badge: taskCount > 0 ? String(taskCount) : null,
-      isSelected: isTasksOpen && !isUpdatesOpen,
+      isSelected: isTasksOpen && !isUpdatesOpen && !isFlagsOpen,
       onPick: (c) => host.openTasks(c)
     },
     updatesCell: {
@@ -13252,9 +13385,15 @@ function renderInboxView(host, env, cx) {
       isSelected: isUpdatesOpen,
       onPick: (c) => host.openUpdates(c)
     },
+    flagsCell: {
+      label: "Flags",
+      badge: flagCount(host.flags) > 0 ? String(flagCount(host.flags)) : null,
+      isSelected: isFlagsOpen,
+      onPick: (c) => host.openFlags(c)
+    },
     banners: scoped ? scoped.banners : screen?.is === "inbox" ? screen.banners : [],
     trimmedNote: !pinned && screen?.is === "inbox" ? screen.trimmedNote : null,
-    blocks: isUpdatesOpen ? updatesBlocks(host.updates) : isTasksOpen ? tasksBlocks(host.tasks) : moved.blocks,
+    blocks: isFlagsOpen ? flagsBlocks(host.flags) : isUpdatesOpen ? updatesBlocks(host.updates) : isTasksOpen ? tasksBlocks(host.tasks) : moved.blocks,
     isHelpShown: helpShown,
     tab: activeTab,
     paint,
@@ -16420,6 +16559,7 @@ class Inbox extends View {
   blocks = [];
   tasks = NO_TASKS;
   updates = NO_UPDATES;
+  flags = NO_FLAGS;
   lastDraw = NO_DRAW;
   timeLeft = new Map;
   linesAbove = NO_LINES_ABOVE;
@@ -16465,6 +16605,7 @@ class Inbox extends View {
     if (events.some((e) => e.type === "show-tab")) {
       this.tasks = { ...this.tasks, isOpen: false };
       this.updates = { ...this.updates, isOpen: false };
+      this.flags = { ...this.flags, isOpen: false };
     }
     const isMove = events.some(isLookMove);
     if (events.some((e) => e.type === "read"))
@@ -16681,6 +16822,7 @@ class Inbox extends View {
     const at = Date.now();
     const isStale = this.tasks.readAt === null || at - this.tasks.readAt >= TASKS_REFRESH_MS;
     this.updates = { ...this.updates, isOpen: false };
+    this.flags = { ...this.flags, isOpen: false };
     this.tasks = isStale ? { ...this.tasks, isOpen: true, readAt: at } : { ...this.tasks, isOpen: true };
     if (isStale)
       readBoardTasksThroughShell(exec).then((read) => {
@@ -16701,6 +16843,7 @@ class Inbox extends View {
     const at = Date.now();
     const isStale = this.updates.readAt === null || at - this.updates.readAt >= UPDATES_REFRESH_MS;
     this.tasks = { ...this.tasks, isOpen: false };
+    this.flags = { ...this.flags, isOpen: false };
     this.updates = isStale ? { ...this.updates, isOpen: true, readAt: at } : { ...this.updates, isOpen: true };
     if (isStale)
       readUpdatesThroughShell(exec).then((read) => {
@@ -16708,6 +16851,29 @@ class Inbox extends View {
         cx.notify();
       });
     cx.notify();
+  }
+  openFlags(cx) {
+    const at = Date.now();
+    const isStale = this.flags.readAt === null || at - this.flags.readAt >= FLAGS_REFRESH_MS;
+    this.tasks = { ...this.tasks, isOpen: false };
+    this.updates = { ...this.updates, isOpen: false };
+    this.flags = { ...this.flags, isOpen: true, ...isStale ? { readAt: at, isRefreshing: true } : {} };
+    readFlagsCache(exec).then((flags) => {
+      if (flags !== null)
+        this.flags = { ...this.flags, flags };
+      cx.notify();
+    });
+    if (isStale)
+      refreshFlags(exec).then(async (error) => {
+        const flags = error === null ? await readFlagsCache(exec) : this.flags.flags;
+        this.flags = { ...this.flags, flags, isRefreshing: false, error };
+        cx.notify();
+      });
+    cx.notify();
+  }
+  closeFlags() {
+    if (this.flags.isOpen)
+      this.flags = { ...this.flags, isOpen: false };
   }
   closeUpdates() {
     if (this.updates.isOpen)
@@ -16732,6 +16898,11 @@ class Inbox extends View {
     if (key === UPDATES_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
       cx.stop_propagation();
       this.openUpdates(cx);
+      return;
+    }
+    if (key === FLAGS_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
+      cx.stop_propagation();
+      this.openFlags(cx);
       return;
     }
     if (this.scopes.isPinned() || scopeMenuKey) {

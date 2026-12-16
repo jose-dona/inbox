@@ -20,6 +20,7 @@ import { bannerEl, bannerFillOf } from './paint-chrome'
 import { noteEl, ruleEl } from './paint-notes'
 import { cardEl } from './paint-card'
 import { updateEl, updatesBarEl } from './paint-update'
+import { flagEl } from './paint-flag'
 import { partedEl } from './paint-parted'
 import { NO_BREAK_SPACE, feedbackEl, wordEls } from './paint-text'
 import { warningBoxEl } from './paint-warning'
@@ -223,6 +224,7 @@ export function blockEl(b: Block, p: Paint): Element {
   if (b.kind === 'card') return cardEl(b, p)
   if (b.kind === 'update') return updateEl(b, p)
   if (b.kind === 'updates-bar') return updatesBarEl(b, p)
+  if (b.kind === 'flag') return flagEl(b, p)
   if (b.kind === 'caption') return div().pl(EDGE).pr(EDGE).text_color(t.muted).child(b.text)
   if (b.kind === 'banner')
     return bannerEl(

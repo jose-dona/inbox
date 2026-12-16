@@ -8,6 +8,7 @@ import type { UiEvent, UiState } from '../../core/view/ui-controller-types'
 import type { Block, Button } from './blocks'
 import { openTaskCount, tasksBlocks, type TasksState } from './tasks-tab'
 import { unreadCount, updatesBlocks, type UpdatesState } from './updates-tab'
+import { flagCount, flagsBlocks, type FlagsState } from './flags-tab'
 import type { HereIo } from './run-here'
 import type { BoxAims } from './box-aims'
 import { NO_DRAW, buttonEvents, drawOf, fieldHints, isAnswerDraw, titleClickEvents } from './controller'
@@ -277,6 +278,9 @@ type InboxRenderHost = {
   openUpdates(cx: Context): void
   closeUpdates(): void
   dismissUpdate(id: string, cx: Context): void
+  flags: FlagsState
+  openFlags(cx: Context): void
+  closeFlags(): void
   viewAt(now: number): SessionView | null
   apply(events: UiEvent[], cx: Context, from?: Button | null): void
   focusTerminal(terminal?: string): void
@@ -330,6 +334,7 @@ export function renderInboxView(
     pick: (tab: ShownTab, pickCx) => {
       host.closeTasks()
       host.closeUpdates()
+      host.closeFlags()
       if (pinned) host.scopes.pickTab(tab, pickCx)
       else host.apply([{ type: 'show-tab', tab }], pickCx)
     },
@@ -480,6 +485,7 @@ export function renderInboxView(
   // While Help shows, it takes the body, as it does for the shared tabs.
   const isTasksOpen = host.tasks.isOpen && !helpShown
   const isUpdatesOpen = host.updates.isOpen && !helpShown
+  const isFlagsOpen = host.flags.isOpen && !helpShown
   const updateCount = unreadCount(host.updates)
   const taskCount = openTaskCount(host.tasks.read)
   const drawn = inboxScreenEl({
@@ -487,11 +493,11 @@ export function renderInboxView(
     focus: host.focus,
     header,
     overlay,
-    tabs: isTasksOpen || isUpdatesOpen ? tabs.map(t => ({ ...t, isSelected: false })) : tabs,
+    tabs: isTasksOpen || isUpdatesOpen || isFlagsOpen ? tabs.map(t => ({ ...t, isSelected: false })) : tabs,
     tasksCell: {
       label: 'Tasks',
       badge: taskCount > 0 ? String(taskCount) : null,
-      isSelected: isTasksOpen && !isUpdatesOpen,
+      isSelected: isTasksOpen && !isUpdatesOpen && !isFlagsOpen,
       onPick: c => host.openTasks(c),
     },
     updatesCell: {
@@ -500,9 +506,21 @@ export function renderInboxView(
       isSelected: isUpdatesOpen,
       onPick: c => host.openUpdates(c),
     },
+    flagsCell: {
+      label: 'Flags',
+      badge: flagCount(host.flags) > 0 ? String(flagCount(host.flags)) : null,
+      isSelected: isFlagsOpen,
+      onPick: c => host.openFlags(c),
+    },
     banners: scoped ? scoped.banners : screen?.is === 'inbox' ? screen.banners : [],
     trimmedNote: !pinned && screen?.is === 'inbox' ? screen.trimmedNote : null,
-    blocks: isUpdatesOpen ? updatesBlocks(host.updates) : isTasksOpen ? tasksBlocks(host.tasks) : moved.blocks,
+    blocks: isFlagsOpen
+      ? flagsBlocks(host.flags)
+      : isUpdatesOpen
+        ? updatesBlocks(host.updates)
+        : isTasksOpen
+          ? tasksBlocks(host.tasks)
+          : moved.blocks,
     isHelpShown: helpShown,
     tab: activeTab,
     paint,

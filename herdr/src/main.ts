@@ -74,7 +74,7 @@ import {
   writeDismissed,
   type UpdatesState,
 } from './updates-tab'
-import { FLAGS_KEY, FLAGS_REFRESH_MS, NO_FLAGS, readFlagsCache, refreshFlags, type FlagsState } from './flags-tab'
+import { FLAGS_KEY, FLAGS_REFRESH_MS, NO_FLAGS, movedOrder, readFlagsCache, readFlagsOrder, refreshFlags, writeFlagsOrder, type FlagsState } from './flags-tab'
 
 const { queueIo, hereIo, run: herdrRun, placeOn } = herdrIo({ exec, hc, readTextFile, writeTextFile, home, appHome })
 
@@ -445,6 +445,10 @@ export default class Inbox extends View {
     this.tasks = { ...this.tasks, isOpen: false }
     this.updates = { ...this.updates, isOpen: false }
     this.flags = { ...this.flags, isOpen: true, ...(isStale ? { readAt: at, isRefreshing: true } : {}) }
+    void readFlagsOrder(exec).then(order => {
+      this.flags = { ...this.flags, order }
+      cx.notify()
+    })
     void readFlagsCache(exec).then(flags => {
       if (flags !== null) this.flags = { ...this.flags, flags }
       cx.notify()
@@ -460,6 +464,15 @@ export default class Inbox extends View {
 
   closeFlags(): void {
     if (this.flags.isOpen) this.flags = { ...this.flags, isOpen: false }
+  }
+
+  /** Moves a flag card one place up or down, and saves the order so it stays. */
+  moveFlag(name: string, dir: -1 | 1, cx: Context): void {
+    const order = movedOrder(this.flags.flags ?? [], this.flags.order, name, dir)
+    if (order === this.flags.order) return
+    this.flags = { ...this.flags, order }
+    void writeFlagsOrder(exec, order)
+    cx.notify()
   }
 
   closeUpdates(): void {

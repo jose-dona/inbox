@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T17:37:03.906Z. 695437 characters follow.
+// Built at 2026-12-16T17:39:19.399Z. 697693 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -9984,7 +9984,7 @@ function updatesBlocks(state, now = Date.now()) {
 }
 
 // src/flags-tab.ts
-var NO_FLAGS = { isOpen: false, flags: null, readAt: null, isRefreshing: false, error: null };
+var NO_FLAGS = { isOpen: false, flags: null, readAt: null, isRefreshing: false, error: null, order: [] };
 var FLAGS_REFRESH_MS = 10 * 60000;
 var FLAGS_KEY = "7";
 var DIR = "$HOME/.config/herdr-app/data";
@@ -10119,6 +10119,37 @@ async function refreshFlags(exec) {
     return "the refresh did not finish";
   return r.code === 0 ? null : REFRESH_FAILURES[r.code] ?? `the refresh failed (exit ${r.code})`;
 }
+var ORDER_FILE = `${DIR}/inbox-flags-order.json`;
+function orderedFlags(flags, order) {
+  const rank = (name) => {
+    const i = order.indexOf(name);
+    return i === -1 ? order.length : i;
+  };
+  return [...flags].sort((a, b) => rank(a.name) - rank(b.name));
+}
+function movedOrder(flags, order, name, dir) {
+  const names = orderedFlags(flags, order).map((f) => f.name);
+  const from = names.indexOf(name);
+  const to = from + dir;
+  if (from === -1 || to < 0 || to >= names.length)
+    return order;
+  [names[from], names[to]] = [names[to], names[from]];
+  return names;
+}
+async function readFlagsOrder(exec) {
+  try {
+    const v = JSON.parse(await read3(exec, ORDER_FILE));
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+async function writeFlagsOrder(exec, order) {
+  const safe = order.filter((s) => /^[0-9A-Za-z_.\-]+$/.test(s)).slice(0, 500);
+  await exec("zsh", ["-c", `mkdir -p "$(dirname "${ORDER_FILE}")" && printf '%s' '${JSON.stringify(safe)}' > "${ORDER_FILE}"`], { timeout: 5000 }).catch(() => {
+    return;
+  });
+}
 var flagCount = (state) => state.flags?.length ?? 0;
 var caption3 = (id, text) => ({ kind: "caption", id, text });
 function flagsBlocks(state) {
@@ -10130,7 +10161,7 @@ function flagsBlocks(state) {
   return [
     ...note,
     ...state.isRefreshing ? [caption3("flags refreshing", "Refreshing from Split...")] : [],
-    ...state.flags.map((f) => ({
+    ...orderedFlags(state.flags, state.order).map((f, i, all) => ({
       kind: "flag",
       id: `flag ${f.name}`,
       name: f.name,
@@ -10138,6 +10169,8 @@ function flagsBlocks(state) {
       pill: f.rollout,
       tone: rolloutTone(f.rollout),
       envs: f.envs.map(envTile),
+      isFirst: i === 0,
+      isLast: i === all.length - 1,
       added: f.added === "" ? f.agents.join(", ") : `${f.agents.join(", ")}  ·  added ${f.added}${f.file === "" ? "" : ` in ${f.file}`}`
     }))
   ];
@@ -13055,10 +13088,19 @@ function flagEl(b, p) {
     cx.stop_propagation();
     p.open(b.url);
   }) : name.text_color(t.foreground);
-  return div26().pl(EDGE).pr(EDGE).child(v_flex13().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(h_flex15().gap(8).items_center().child(div26().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).child(linked.child(b.name))).child(b.envs.length === 0 ? div26().text_color(t.muted).child("No environments configured.") : h_flex15().gap(6).flex_wrap().children(b.envs.map((e) => {
+  return div26().pl(EDGE).pr(EDGE).child(v_flex13().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(h_flex15().gap(8).items_center().child(div26().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).child(div26().flex_1().min_w(0).child(linked.child(b.name))).child(moveButton(b, -1, p)).child(moveButton(b, 1, p))).child(b.envs.length === 0 ? div26().text_color(t.muted).child("No environments configured.") : h_flex15().gap(6).flex_wrap().children(b.envs.map((e) => {
     const c = colorOf(t, e.tone);
     return h_flex15().flex_none().gap(5).items_center().px(8).py(2).rounded(6).border_1().border_color(tint(c, 0.45)).bg(tint(c, 0.1)).child(div26().text_color(t.muted).child(e.label)).child(div26().font_semibold().text_color(c).child(`● ${e.headline}`)).child(e.detail === "" ? div26() : div26().text_color(t.muted).child(e.detail));
   }))).child(div26().text_color(t.muted).child(b.added)));
+}
+function moveButton(b, dir, p) {
+  const { t } = p;
+  const isEnd = dir === -1 ? b.isFirst : b.isLast;
+  const button = div26().id(`flag move ${dir === -1 ? "up" : "down"} ${b.name}`).flex_none().px(6).rounded(5).border_1().border_color(t.border).text_color(t.muted);
+  return isEnd ? button.opacity(0.35).child(dir === -1 ? "▲" : "▼") : button.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    p.moveFlag(b.name, dir, cx);
+  }).child(dir === -1 ? "▲" : "▼");
 }
 
 // src/paint-blocks.ts
@@ -13330,6 +13372,7 @@ function renderInboxView(host, env, cx) {
     }) : b.does.is === "focusTerminal" ? host.focusTerminal() : host.apply(buttonEvents(b.does, host.ui, "click", isAll), pressCx, b),
     open: (url) => host.openUrl(url),
     dismiss: (id, dismissCx) => host.dismissUpdate(id, dismissCx),
+    moveFlag: (name, dir, moveCx) => host.moveFlag(name, dir, moveCx),
     collapse: (id, isCollapsed, collapseCx, isAll) => pinned ? host.scopes.toggleCollapse(id, collapseCx) : host.apply(titleClickEvents(host.ui, id, isCollapsed, isAll === true), collapseCx),
     select: (id, selectCx) => pinned ? host.scopes.selectRow(id, selectCx) : host.apply(titleClickEvents(host.ui, id, false, false), selectCx),
     pick: (tab, pickCx) => {
@@ -16907,6 +16950,10 @@ class Inbox extends View {
     this.tasks = { ...this.tasks, isOpen: false };
     this.updates = { ...this.updates, isOpen: false };
     this.flags = { ...this.flags, isOpen: true, ...isStale ? { readAt: at, isRefreshing: true } : {} };
+    readFlagsOrder(exec).then((order) => {
+      this.flags = { ...this.flags, order };
+      cx.notify();
+    });
     readFlagsCache(exec).then((flags) => {
       if (flags !== null)
         this.flags = { ...this.flags, flags };
@@ -16923,6 +16970,14 @@ class Inbox extends View {
   closeFlags() {
     if (this.flags.isOpen)
       this.flags = { ...this.flags, isOpen: false };
+  }
+  moveFlag(name, dir, cx) {
+    const order = movedOrder(this.flags.flags ?? [], this.flags.order, name, dir);
+    if (order === this.flags.order)
+      return;
+    this.flags = { ...this.flags, order };
+    writeFlagsOrder(exec, order);
+    cx.notify();
   }
   closeUpdates() {
     if (this.updates.isOpen)

@@ -28,9 +28,11 @@ export type FlagsState = {
   isRefreshing: boolean
   /** Why the last refresh failed, or null. */
   error: string | null
+  /** The flag names in the order the owner set with the move buttons; flags it does not name come after, in the usual order. */
+  order: string[]
 }
 
-export const NO_FLAGS: FlagsState = { isOpen: false, flags: null, readAt: null, isRefreshing: false, error: null }
+export const NO_FLAGS: FlagsState = { isOpen: false, flags: null, readAt: null, isRefreshing: false, error: null, order: [] }
 
 /** How old a refresh may get before the tab refreshes again on its next open. */
 export const FLAGS_REFRESH_MS = 10 * 60_000
@@ -196,6 +198,42 @@ export async function refreshFlags(exec: Exec): Promise<string | null> {
   return r.code === 0 ? null : (REFRESH_FAILURES[r.code] ?? `the refresh failed (exit ${r.code})`)
 }
 
+const ORDER_FILE = `${DIR}/inbox-flags-order.json`
+
+/** `flags` in the owner's saved order; flags it does not name keep their place after them. */
+export function orderedFlags(flags: Flag[], order: string[]): Flag[] {
+  const rank = (name: string): number => {
+    const i = order.indexOf(name)
+    return i === -1 ? order.length : i
+  }
+  return [...flags].sort((a, b) => rank(a.name) - rank(b.name))
+}
+
+/** The saved order after moving `name` one place up (-1) or down (1) among the flags as shown. */
+export function movedOrder(flags: Flag[], order: string[], name: string, dir: -1 | 1): string[] {
+  const names = orderedFlags(flags, order).map(f => f.name)
+  const from = names.indexOf(name)
+  const to = from + dir
+  if (from === -1 || to < 0 || to >= names.length) return order
+  ;[names[from], names[to]] = [names[to] as string, names[from] as string]
+  return names
+}
+
+export async function readFlagsOrder(exec: Exec): Promise<string[]> {
+  try {
+    const v: unknown = JSON.parse(await read(exec, ORDER_FILE))
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Saves the order. Only flag-name-shaped text is written, so nothing odd reaches the shell. */
+export async function writeFlagsOrder(exec: Exec, order: string[]): Promise<void> {
+  const safe = order.filter(s => /^[0-9A-Za-z_.\-]+$/.test(s)).slice(0, 500)
+  await exec('zsh', ['-c', `mkdir -p "$(dirname "${ORDER_FILE}")" && printf '%s' '${JSON.stringify(safe)}' > "${ORDER_FILE}"`], { timeout: 5_000 }).catch(() => undefined)
+}
+
 /** The number the tab shows as its badge: flags that are not yet released everywhere. */
 export const flagCount = (state: FlagsState): number => state.flags?.length ?? 0
 
@@ -210,8 +248,8 @@ export function flagsBlocks(state: FlagsState): Block[] {
   return [
     ...note,
     ...(state.isRefreshing ? [caption('flags refreshing', 'Refreshing from Split...')] : []),
-    ...state.flags.map(
-      (f): Block => ({
+    ...orderedFlags(state.flags, state.order).map(
+      (f, i, all): Block => ({
         kind: 'flag',
         id: `flag ${f.name}`,
         name: f.name,
@@ -219,6 +257,8 @@ export function flagsBlocks(state: FlagsState): Block[] {
         pill: f.rollout,
         tone: rolloutTone(f.rollout),
         envs: f.envs.map(envTile),
+        isFirst: i === 0,
+        isLast: i === all.length - 1,
         added: f.added === '' ? f.agents.join(', ') : `${f.agents.join(', ')}  ·  added ${f.added}${f.file === '' ? '' : ` in ${f.file}`}`,
       }),
     ),

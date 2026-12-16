@@ -241,6 +241,8 @@ export type Paint = {
   open: (url: string) => void
   /** Dismisses the update with this id. */
   dismiss: (id: string, cx: Context) => void
+  /** Moves the flag card `name` one place up (-1) or down (1). */
+  moveFlag: (name: string, dir: -1 | 1, cx: Context) => void
   /** Collapses row `id`, or expands and selects it. */
   collapse: (id: string, isCollapsed: boolean, cx: Context, isAll?: boolean) => void
   pick: (tab: ShownTab, cx: Context) => void

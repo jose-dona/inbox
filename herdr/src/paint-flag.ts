@@ -39,7 +39,9 @@ export function flagEl(b: FlagBlock, p: Paint): Element {
             .gap(8)
             .items_center()
             .child(div().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill))
-            .child(linked.child(b.name)),
+            .child(div().flex_1().min_w(0).child(linked.child(b.name)))
+            .child(moveButton(b, -1, p))
+            .child(moveButton(b, 1, p)),
         )
         .child(
           b.envs.length === 0
@@ -68,4 +70,28 @@ export function flagEl(b: FlagBlock, p: Paint): Element {
         )
         .child(div().text_color(t.muted).child(b.added)),
     )
+}
+
+/** A small up or down button that moves the card one place; a dim, inert one where it cannot move. */
+function moveButton(b: FlagBlock, dir: -1 | 1, p: Paint): Element {
+  const { t } = p
+  const isEnd = dir === -1 ? b.isFirst : b.isLast
+  const button = div()
+    .id(`flag move ${dir === -1 ? 'up' : 'down'} ${b.name}`)
+    .flex_none()
+    .px(6)
+    .rounded(5)
+    .border_1()
+    .border_color(t.border)
+    .text_color(t.muted)
+  return isEnd
+    ? button.opacity(0.35).child(dir === -1 ? '\u25B2' : '\u25BC')
+    : button
+        .cursor_pointer()
+        .hover(s => s.text_color(t.foreground))
+        .on_click((_e, cx) => {
+          cx.stop_propagation()
+          p.moveFlag(b.name, dir, cx)
+        })
+        .child(dir === -1 ? '\u25B2' : '\u25BC')
 }

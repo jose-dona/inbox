@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { agentsOf, envSummary, envTile, flagsBlocks, flagsOf, rolloutRank, rolloutTone, NO_FLAGS } from '../src/flags-tab'
+import { agentsOf, envSummary, envTile, movedOrder, orderedFlags, flagsBlocks, flagsOf, rolloutRank, rolloutTone, NO_FLAGS } from '../src/flags-tab'
 
 const AUTHORED = JSON.stringify([
   { flag: 'chat-a', file: 'libs/x/chat-feature-flags.ts', date: '2026-07-16T10:00:00+00:00' },
@@ -93,5 +93,23 @@ describe('environment tiles', () => {
     expect(envTile('prod-be: killed')).toMatchObject({ headline: 'Killed', tone: 'error' })
     expect(envTile('prod-be: on 50%, off 50%')).toEqual({ label: 'Prod', headline: 'Mixed', detail: 'on 50%, off 50%', tone: 'working' })
     expect(envTile('qa-be: default_ttl 100%')).toEqual({ label: 'QA', headline: 'default ttl', detail: '100%', tone: 'working' })
+  })
+})
+
+describe('manual order', () => {
+  const flag = (name: string) => ({ name, url: '', rollout: 'Ramping', added: '', file: '', agents: [], envs: [] })
+  const flags = ['a', 'b', 'c'].map(flag)
+  test('puts the saved names first and the rest after them in the usual order', () => {
+    expect(orderedFlags(flags, ['c', 'a']).map(f => f.name)).toEqual(['c', 'a', 'b'])
+    expect(orderedFlags(flags, []).map(f => f.name)).toEqual(['a', 'b', 'c'])
+  })
+  test('moves a flag one place and returns the whole order', () => {
+    expect(movedOrder(flags, [], 'b', -1)).toEqual(['b', 'a', 'c'])
+    expect(movedOrder(flags, ['c', 'a'], 'b', -1)).toEqual(['c', 'b', 'a'])
+  })
+  test('does not move past either end', () => {
+    const order = ['a', 'b']
+    expect(movedOrder(flags, order, 'c', 1)).toBe(order)
+    expect(movedOrder(flags, order, 'a', -1)).toBe(order)
   })
 })

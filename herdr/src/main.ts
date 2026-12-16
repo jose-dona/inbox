@@ -74,7 +74,7 @@ import {
   writeDismissed,
   type UpdatesState,
 } from './updates-tab'
-import { FLAGS_KEY, FLAGS_REFRESH_MS, NO_FLAGS, movedOrder, readFlagsCache, readFlagsOrder, refreshFlags, writeFlagsOrder, type FlagsState } from './flags-tab'
+import { FLAGS_KEY, NO_FLAGS, movedOrder, readFlagsCache, readFlagsOrder, refreshFlags, writeFlagsOrder, type FlagsState } from './flags-tab'
 
 const { queueIo, hereIo, run: herdrRun, placeOn } = herdrIo({ exec, hc, readTextFile, writeTextFile, home, appHome })
 
@@ -435,16 +435,11 @@ export default class Inbox extends View {
     cx.notify()
   }
 
-  /**
-   * Opens the Flags tab. The last good data shows at once; a refresh from the repo and Split runs in the background when
-   * the last one is old, because it takes about half a minute.
-   */
+  /** Opens the Flags tab with the last good data and the saved order. It never refreshes by itself: the Refresh button does. */
   openFlags(cx: Context): void {
-    const at = Date.now()
-    const isStale = this.flags.readAt === null || at - this.flags.readAt >= FLAGS_REFRESH_MS
     this.tasks = { ...this.tasks, isOpen: false }
     this.updates = { ...this.updates, isOpen: false }
-    this.flags = { ...this.flags, isOpen: true, ...(isStale ? { readAt: at, isRefreshing: true } : {}) }
+    this.flags = { ...this.flags, isOpen: true }
     void readFlagsOrder(exec).then(order => {
       this.flags = { ...this.flags, order }
       cx.notify()
@@ -453,12 +448,18 @@ export default class Inbox extends View {
       if (flags !== null) this.flags = { ...this.flags, flags }
       cx.notify()
     })
-    if (isStale)
-      void refreshFlags(exec).then(async error => {
-        const flags = error === null ? await readFlagsCache(exec) : this.flags.flags
-        this.flags = { ...this.flags, flags, isRefreshing: false, error }
-        cx.notify()
-      })
+    cx.notify()
+  }
+
+  /** Reads the flags again from the repo and Split in the background. It takes a few minutes; the last good data stays in view. */
+  refreshFlags(cx: Context): void {
+    if (this.flags.isRefreshing) return
+    this.flags = { ...this.flags, readAt: Date.now(), isRefreshing: true, error: null }
+    void refreshFlags(exec).then(async error => {
+      const flags = error === null ? await readFlagsCache(exec) : this.flags.flags
+      this.flags = { ...this.flags, flags, isRefreshing: false, error }
+      cx.notify()
+    })
     cx.notify()
   }
 

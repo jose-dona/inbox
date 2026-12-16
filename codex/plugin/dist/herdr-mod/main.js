@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T17:39:19.399Z. 697693 characters follow.
+// Built at 2026-12-16T17:42:56.435Z. 698506 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -9985,7 +9985,6 @@ function updatesBlocks(state, now = Date.now()) {
 
 // src/flags-tab.ts
 var NO_FLAGS = { isOpen: false, flags: null, readAt: null, isRefreshing: false, error: null, order: [] };
-var FLAGS_REFRESH_MS = 10 * 60000;
 var FLAGS_KEY = "7";
 var DIR = "$HOME/.config/herdr-app/data";
 var CODE = `${DIR}/inbox-flags-code.json`;
@@ -10153,12 +10152,14 @@ async function writeFlagsOrder(exec, order) {
 var flagCount = (state) => state.flags?.length ?? 0;
 var caption3 = (id, text) => ({ kind: "caption", id, text });
 function flagsBlocks(state) {
+  const bar = [{ kind: "flags-bar", id: "flags bar", count: state.flags?.length ?? 0, isBusy: state.isRefreshing }];
   const note = state.error !== null ? [caption3("flags error", `The flags did not refresh: ${state.error}.`)] : [];
   if (state.flags === null)
-    return [...note, caption3("flags loading", state.isRefreshing ? "Finding the flags the leads are working with and reading their rollout from Split..." : "No flags yet.")];
+    return [...bar, ...note, caption3("flags loading", state.isRefreshing ? "Finding the flags the leads are working with and reading their rollout from Split..." : "No flags yet. Press Refresh to read them from Split.")];
   if (state.flags.length === 0)
-    return [...note, caption3("flags empty", "No lead's notes name a flag.")];
+    return [...bar, ...note, caption3("flags empty", "No lead's notes name a flag.")];
   return [
+    ...bar,
     ...note,
     ...state.isRefreshing ? [caption3("flags refreshing", "Refreshing from Split...")] : [],
     ...orderedFlags(state.flags, state.order).map((f, i, all) => ({
@@ -13102,6 +13103,14 @@ function moveButton(b, dir, p) {
     p.moveFlag(b.name, dir, cx);
   }).child(dir === -1 ? "▲" : "▼");
 }
+function flagsBarEl(b, p) {
+  const { t } = p;
+  const button = div26().id("flags refresh").flex_none().px(6).rounded(5).border_1().border_color(t.border).text_color(t.muted);
+  return div26().pl(EDGE).pr(EDGE).child(h_flex15().items_center().child(div26().flex_1().min_w(0).font_semibold().text_color(t.muted).child(`Flags ${b.count}`)).child(b.isBusy ? button.opacity(0.5).child("Refreshing...") : button.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    p.refreshFlags(cx);
+  }).child("Refresh")));
+}
 
 // src/paint-blocks.ts
 function prEl(b, p, isInert) {
@@ -13199,6 +13208,8 @@ function blockEl(b, p) {
     return updateEl(b, p);
   if (b.kind === "updates-bar")
     return updatesBarEl(b, p);
+  if (b.kind === "flags-bar")
+    return flagsBarEl(b, p);
   if (b.kind === "flag")
     return flagEl(b, p);
   if (b.kind === "caption")
@@ -13373,6 +13384,7 @@ function renderInboxView(host, env, cx) {
     open: (url) => host.openUrl(url),
     dismiss: (id, dismissCx) => host.dismissUpdate(id, dismissCx),
     moveFlag: (name, dir, moveCx) => host.moveFlag(name, dir, moveCx),
+    refreshFlags: (refreshCx) => host.refreshFlags(refreshCx),
     collapse: (id, isCollapsed, collapseCx, isAll) => pinned ? host.scopes.toggleCollapse(id, collapseCx) : host.apply(titleClickEvents(host.ui, id, isCollapsed, isAll === true), collapseCx),
     select: (id, selectCx) => pinned ? host.scopes.selectRow(id, selectCx) : host.apply(titleClickEvents(host.ui, id, false, false), selectCx),
     pick: (tab, pickCx) => {
@@ -16945,11 +16957,9 @@ class Inbox extends View {
     cx.notify();
   }
   openFlags(cx) {
-    const at = Date.now();
-    const isStale = this.flags.readAt === null || at - this.flags.readAt >= FLAGS_REFRESH_MS;
     this.tasks = { ...this.tasks, isOpen: false };
     this.updates = { ...this.updates, isOpen: false };
-    this.flags = { ...this.flags, isOpen: true, ...isStale ? { readAt: at, isRefreshing: true } : {} };
+    this.flags = { ...this.flags, isOpen: true };
     readFlagsOrder(exec).then((order) => {
       this.flags = { ...this.flags, order };
       cx.notify();
@@ -16959,12 +16969,17 @@ class Inbox extends View {
         this.flags = { ...this.flags, flags };
       cx.notify();
     });
-    if (isStale)
-      refreshFlags(exec).then(async (error) => {
-        const flags = error === null ? await readFlagsCache(exec) : this.flags.flags;
-        this.flags = { ...this.flags, flags, isRefreshing: false, error };
-        cx.notify();
-      });
+    cx.notify();
+  }
+  refreshFlags(cx) {
+    if (this.flags.isRefreshing)
+      return;
+    this.flags = { ...this.flags, readAt: Date.now(), isRefreshing: true, error: null };
+    refreshFlags(exec).then(async (error) => {
+      const flags = error === null ? await readFlagsCache(exec) : this.flags.flags;
+      this.flags = { ...this.flags, flags, isRefreshing: false, error };
+      cx.notify();
+    });
     cx.notify();
   }
   closeFlags() {

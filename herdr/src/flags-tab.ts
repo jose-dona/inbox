@@ -23,7 +23,7 @@ export type Flag = {
 export type FlagsState = {
   isOpen: boolean
   flags: Flag[] | null
-  /** When a refresh began, so the tab does not refresh on every open. */
+  /** When the last refresh began, or null if none ran in this session. */
   readAt: number | null
   isRefreshing: boolean
   /** Why the last refresh failed, or null. */
@@ -33,9 +33,6 @@ export type FlagsState = {
 }
 
 export const NO_FLAGS: FlagsState = { isOpen: false, flags: null, readAt: null, isRefreshing: false, error: null, order: [] }
-
-/** How old a refresh may get before the tab refreshes again on its next open. */
-export const FLAGS_REFRESH_MS = 10 * 60_000
 
 /** The key that opens the Flags tab, after the Updates key. */
 export const FLAGS_KEY = '7'
@@ -241,11 +238,13 @@ const caption = (id: string, text: string): Block => ({ kind: 'caption', id, tex
 
 /** The Flags tab's blocks: a note while it reads or when it failed, then one card for each flag. */
 export function flagsBlocks(state: FlagsState): Block[] {
+  const bar: Block[] = [{ kind: 'flags-bar', id: 'flags bar', count: state.flags?.length ?? 0, isBusy: state.isRefreshing }]
   const note: Block[] = state.error !== null ? [caption('flags error', `The flags did not refresh: ${state.error}.`)] : []
   if (state.flags === null)
-    return [...note, caption('flags loading', state.isRefreshing ? 'Finding the flags the leads are working with and reading their rollout from Split...' : 'No flags yet.')]
-  if (state.flags.length === 0) return [...note, caption('flags empty', "No lead's notes name a flag.")]
+    return [...bar, ...note, caption('flags loading', state.isRefreshing ? 'Finding the flags the leads are working with and reading their rollout from Split...' : 'No flags yet. Press Refresh to read them from Split.')]
+  if (state.flags.length === 0) return [...bar, ...note, caption('flags empty', "No lead's notes name a flag.")]
   return [
+    ...bar,
     ...note,
     ...(state.isRefreshing ? [caption('flags refreshing', 'Refreshing from Split...')] : []),
     ...orderedFlags(state.flags, state.order).map(

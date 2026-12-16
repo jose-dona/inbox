@@ -6,6 +6,7 @@ import { EDGE, colorOf, tint } from './paint-theme'
 import type { Paint } from './paint-theme'
 
 type FlagBlock = Extract<Block, { kind: 'flag' }>
+type FlagsBar = Extract<Block, { kind: 'flags-bar' }>
 
 /** A flag as a raised card: its rollout status and name (a link to Split), where each environment stands, and when it was added. */
 export function flagEl(b: FlagBlock, p: Paint): Element {
@@ -94,4 +95,37 @@ function moveButton(b: FlagBlock, dir: -1 | 1, p: Paint): Element {
           p.moveFlag(b.name, dir, cx)
         })
         .child(dir === -1 ? '\u25B2' : '\u25BC')
+}
+
+/** The row above the flag cards: how many there are, and a Refresh button. The flags refresh only when it is pressed. */
+export function flagsBarEl(b: FlagsBar, p: Paint): Element {
+  const { t } = p
+  const button = div()
+    .id('flags refresh')
+    .flex_none()
+    .px(6)
+    .rounded(5)
+    .border_1()
+    .border_color(t.border)
+    .text_color(t.muted)
+  return div()
+    .pl(EDGE)
+    .pr(EDGE)
+    .child(
+      h_flex()
+        .items_center()
+        .child(div().flex_1().min_w(0).font_semibold().text_color(t.muted).child(`Flags ${b.count}`))
+        .child(
+          b.isBusy
+            ? button.opacity(0.5).child('Refreshing...')
+            : button
+                .cursor_pointer()
+                .hover(s => s.text_color(t.foreground))
+                .on_click((_e, cx) => {
+                  cx.stop_propagation()
+                  p.refreshFlags(cx)
+                })
+                .child('Refresh'),
+        ),
+    )
 }

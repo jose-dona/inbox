@@ -65,8 +65,14 @@ describe('the Flags tab', () => {
     const cards = flagsBlocks({ ...NO_FLAGS, flags: flagsOf(AUTHORED, STATE, AGENTS) }).filter(b => b.kind === 'flag')
     expect(cards).toHaveLength(2)
     expect(cards[0]).toMatchObject({ added: 'dms, reviewer  ·  added 2026-07-16 in chat-feature-flags.ts' })
-    expect(flagsBlocks({ ...NO_FLAGS, isRefreshing: true })[0]).toMatchObject({ kind: 'caption', id: 'flags loading' })
-    expect(flagsBlocks({ ...NO_FLAGS, error: 'Split did not answer' })[0]).toMatchObject({ kind: 'caption', id: 'flags error' })
+    expect(flagsBlocks({ ...NO_FLAGS, isRefreshing: true })[1]).toMatchObject({ kind: 'caption', id: 'flags loading' })
+    expect(flagsBlocks({ ...NO_FLAGS, error: 'Split did not answer' })[1]).toMatchObject({ kind: 'caption', id: 'flags error' })
+  })
+
+  test('starts with a bar whose Refresh button shows busy while a refresh runs', () => {
+    expect(flagsBlocks(NO_FLAGS)[0]).toMatchObject({ kind: 'flags-bar', count: 0, isBusy: false })
+    expect(flagsBlocks({ ...NO_FLAGS, isRefreshing: true })[0]).toMatchObject({ kind: 'flags-bar', isBusy: true })
+    expect(flagsBlocks(NO_FLAGS)[1]).toMatchObject({ kind: 'caption', id: 'flags loading' })
   })
 })
 

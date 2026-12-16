@@ -424,6 +424,7 @@ export type Block =
   | { kind: 'caption'; id: string; text: string }
   | { kind: 'update'; id: string; text: string; by: string; ago: string; label: string }
   | { kind: 'updates-bar'; id: string; count: number; label: string }
+  | { kind: 'flags-bar'; id: string; count: number; isBusy: boolean }
   | { kind: 'flag'; id: string; name: string; url: string; pill: string; tone: Tone; envs: FlagEnv[]; added: string; isFirst: boolean; isLast: boolean }
   /** A task as a raised card: its status pill and title, then the ten-step bar, the count and the next step. */
   | { kind: 'card'; id: string; pill: string; tone: Tone; title: string; url: string; done: number; steps: string[]; next: string }

@@ -279,6 +279,7 @@ type InboxRenderHost = {
   closeUpdates(): void
   dismissUpdate(id: string, cx: Context): void
   moveFlag(name: string, dir: -1 | 1, cx: Context): void
+  refreshFlags(cx: Context): void
   flags: FlagsState
   openFlags(cx: Context): void
   closeFlags(): void
@@ -327,6 +328,7 @@ export function renderInboxView(
     open: url => host.openUrl(url),
     dismiss: (id, dismissCx) => host.dismissUpdate(id, dismissCx),
     moveFlag: (name, dir, moveCx) => host.moveFlag(name, dir, moveCx),
+    refreshFlags: refreshCx => host.refreshFlags(refreshCx),
     collapse: (id, isCollapsed, collapseCx, isAll) =>
       pinned
         ? host.scopes.toggleCollapse(id, collapseCx)

@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T17:19:35.181Z. 693997 characters follow.
+// Built at 2026-12-16T17:32:11.108Z. 694030 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -10000,7 +10000,7 @@ var REFRESH = [
   `: > "${AGENTS}.tmp"`,
   'for d in "$HOME"/repo/Factory/memory/*/; do',
   "  l=${d%/}; l=${l:t}",
-  "  [[ $l == _* ]] && continue",
+  "  [[ $l == _* || $l == reviewer ]] && continue",
   `  cat "$d"*.md 2>/dev/null | grep -oE '[a-z][a-z0-9]+(-[a-z0-9_]+)+' | sort -u | grep -Fx -f "${AGENTS}.names" | sed "s/$/ $l/" >> "${AGENTS}.tmp"`,
   "done",
   `N=$(cut -d' ' -f1 "${AGENTS}.tmp" | sort -u | tr '\\n' ' ')`,
@@ -10010,7 +10010,7 @@ var REFRESH = [
 ].join(`
 `);
 var REFRESH_FAILURES = {
-  1: "the ClickUp repo or its git email was not found",
+  1: "the ClickUp repo was not found, or the refresh ran out of time",
   2: "the search of the repo for its flags failed",
   3: "no lead's notes name a flag",
   4: "Split did not answer (check HARNESS_TOKEN in ~/.zshrc)"
@@ -10096,7 +10096,7 @@ async function readFlagsCache(exec) {
   return code === "" || agents === "" ? null : flagsOf(code, state, agents);
 }
 async function refreshFlags(exec) {
-  const r = await exec("zsh", ["-lc", REFRESH], { timeout: 240000 }).catch(() => null);
+  const r = await exec("zsh", ["-lc", REFRESH], { timeout: 480000 }).catch(() => null);
   if (r === null)
     return "the refresh did not finish";
   return r.code === 0 ? null : REFRESH_FAILURES[r.code] ?? `the refresh failed (exit ${r.code})`;

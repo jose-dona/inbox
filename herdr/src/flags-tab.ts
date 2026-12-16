@@ -58,7 +58,7 @@ const REFRESH = [
   `: > "${AGENTS}.tmp"`,
   'for d in "$HOME"/repo/Factory/memory/*/; do',
   '  l=${d%/}; l=${l:t}',
-  '  [[ $l == _* ]] && continue',
+  '  [[ $l == _* || $l == reviewer ]] && continue',
   `  cat "$d"*.md 2>/dev/null | grep -oE '[a-z][a-z0-9]+(-[a-z0-9_]+)+' | sort -u | grep -Fx -f "${AGENTS}.names" | sed "s/$/ $l/" >> "${AGENTS}.tmp"`,
   'done',
   `N=$(cut -d' ' -f1 "${AGENTS}.tmp" | sort -u | tr '\\n' ' ')`,
@@ -68,7 +68,7 @@ const REFRESH = [
 ].join('\n')
 
 const REFRESH_FAILURES: Record<number, string> = {
-  1: 'the ClickUp repo or its git email was not found',
+  1: 'the ClickUp repo was not found, or the refresh ran out of time',
   2: 'the search of the repo for its flags failed',
   3: "no lead's notes name a flag",
   4: 'Split did not answer (check HARNESS_TOKEN in ~/.zshrc)',
@@ -171,7 +171,7 @@ export async function readFlagsCache(exec: Exec): Promise<Flag[] | null> {
 
 /** Refreshes the data from the repo and Split. Returns why it failed, or null. */
 export async function refreshFlags(exec: Exec): Promise<string | null> {
-  const r = await exec('zsh', ['-lc', REFRESH], { timeout: 240_000 }).catch(() => null)
+  const r = await exec('zsh', ['-lc', REFRESH], { timeout: 480_000 }).catch(() => null)
   if (r === null) return 'the refresh did not finish'
   return r.code === 0 ? null : (REFRESH_FAILURES[r.code] ?? `the refresh failed (exit ${r.code})`)
 }

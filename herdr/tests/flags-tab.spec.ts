@@ -25,12 +25,11 @@ const STATE = JSON.stringify([
 ])
 
 describe('the Flags tab', () => {
-  test('lists each flag a lead names once, with its first-added day, newest first, and says when Split does not have it', () => {
+  test('lists each flag a lead names once, with its first-added day, leaves out released ones, and says when Split does not have it', () => {
     const flags = flagsOf(AUTHORED, STATE, AGENTS)
     expect(flags.map(f => [f.name, f.added, f.rollout])).toEqual([
       ['chat-a', '2026-07-16', 'Rolling Out'],
       ['gone', '2026-01-01', 'not in Split'],
-      ['chat-b', '2025-12-17', 'Released'],
     ])
     expect(flags[0]).toMatchObject({ url: 'https://example.test/a', file: 'chat-feature-flags.ts', agents: ['dms', 'reviewer'], envs: ['qa-be: on 75%, off 25%', 'prod-be: not set'] })
     expect(flags[1]).toMatchObject({ url: '', envs: [] })
@@ -64,7 +63,7 @@ describe('the Flags tab', () => {
 
   test('draws a card for each flag, and says so while it reads or when it failed', () => {
     const cards = flagsBlocks({ ...NO_FLAGS, flags: flagsOf(AUTHORED, STATE, AGENTS) }).filter(b => b.kind === 'flag')
-    expect(cards).toHaveLength(3)
+    expect(cards).toHaveLength(2)
     expect(cards[0]).toMatchObject({ added: 'dms, reviewer  ·  added 2026-07-16 in chat-feature-flags.ts' })
     expect(flagsBlocks({ ...NO_FLAGS, isRefreshing: true })[0]).toMatchObject({ kind: 'caption', id: 'flags loading' })
     expect(flagsBlocks({ ...NO_FLAGS, error: 'Split did not answer' })[0]).toMatchObject({ kind: 'caption', id: 'flags error' })

@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T16:52:16.710Z. 693668 characters follow.
+// Built at 2026-12-16T17:08:26.848Z. 693710 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -10068,7 +10068,7 @@ function flagsOf(codeText, stateText, agentsText) {
       agents: named.get(name) ?? [],
       envs: Object.entries(s?.environments ?? {}).map(([env, e]) => `${env}: ${envSummary(e)}`)
     };
-  }).sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name));
+  }).filter((f) => rolloutRank(f.rollout) < 2).sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name));
 }
 function rolloutRank(rollout) {
   const r = rollout.toLowerCase();

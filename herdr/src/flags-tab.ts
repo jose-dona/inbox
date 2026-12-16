@@ -108,7 +108,7 @@ export function agentsOf(text: string): Map<string, string[]> {
   return by
 }
 
-/** The flags the leads' notes name, from the three files, ordered by how far their rollout has gone and then newest first: each one's day added, file, leads and Split state. */
+/** The flags the leads' notes name that are not released or permanent yet, from the three files, those still rolling out first and then newest first: each one's day added, file, leads and Split state. */
 export function flagsOf(codeText: string, stateText: string, agentsText: string): Flag[] {
   const named = agentsOf(agentsText)
   const byName = new Map<string, { added: string; file: string }>()
@@ -134,6 +134,7 @@ export function flagsOf(codeText: string, stateText: string, agentsText: string)
         envs: Object.entries(s?.environments ?? {}).map(([env, e]) => `${env}: ${envSummary(e)}`),
       }
     })
+    .filter(f => rolloutRank(f.rollout) < 2)
     .sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name))
 }
 

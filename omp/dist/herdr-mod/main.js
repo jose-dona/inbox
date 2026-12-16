@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T16:46:48.549Z. 693088 characters follow.
+// Built at 2026-12-16T16:52:16.710Z. 693668 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -9988,28 +9988,31 @@ var NO_FLAGS = { isOpen: false, flags: null, readAt: null, isRefreshing: false, 
 var FLAGS_REFRESH_MS = 10 * 60000;
 var FLAGS_KEY = "7";
 var DIR = "$HOME/.config/herdr-app/data";
-var AUTHORED = `${DIR}/inbox-flags-authored.json`;
+var CODE = `${DIR}/inbox-flags-code.json`;
+var AGENTS = `${DIR}/inbox-flags-agents.txt`;
 var STATE = `${DIR}/inbox-flags-state.json`;
 var REFRESH = [
   'source "$HOME/.zshrc" >/dev/null 2>&1',
   'cd "$HOME/repo/clickup" || exit 1',
   `mkdir -p "${DIR}"`,
-  "A=$(git config user.email) || exit 1",
-  `pnpm --silent tsx tools/ff/search-codebase.ts --author "$A" > "${AUTHORED}.tmp" || exit 2`,
-  `AN=$(grep -o '"flag": "[^"]*"' "${AUTHORED}.tmp" | cut -d'"' -f4 | sort -u | tr '\\n' ' ')`,
-  `H=$(git log --author="$A" --grep='claude.ai/code/session_' --format=%H -- '*feature-flag*' | tr '\\n' ' ')`,
-  `O=$(for h in \${=H}; do git show -U0 $h -- '*feature-flag*' | grep '^+[^+]'; done | grep -o "'[a-z0-9][a-z0-9_-]*'" | tr -d "'" | sort -u | tr '\\n' ' ')`,
-  `N=$(print -l \${=AN} | grep -Fx -f <(print -l \${=O}) | tr '\\n' ' ')`,
+  `pnpm --silent tsx tools/ff/search-codebase.ts > "${CODE}.tmp" || exit 2`,
+  `grep -o '"flag": "[^"]*"' "${CODE}.tmp" | cut -d'"' -f4 | sort -u > "${AGENTS}.names"`,
+  `: > "${AGENTS}.tmp"`,
+  'for d in "$HOME"/repo/Factory/memory/*/; do',
+  "  l=${d%/}; l=${l:t}",
+  "  [[ $l == _* ]] && continue",
+  `  cat "$d"*.md 2>/dev/null | grep -oE '[a-z][a-z0-9]+(-[a-z0-9_]+)+' | sort -u | grep -Fx -f "${AGENTS}.names" | sed "s/$/ $l/" >> "${AGENTS}.tmp"`,
+  "done",
+  `N=$(cut -d' ' -f1 "${AGENTS}.tmp" | sort -u | tr '\\n' ' ')`,
   '[ -n "$N" ] || exit 3',
-  `FLAGS="$N" python3 -c 'import json,os,sys;k=set(os.environ["FLAGS"].split());p=sys.argv[1];d=json.load(open(p));json.dump([x for x in d if x["flag"] in k],open(p,"w"))' "${AUTHORED}.tmp"`,
   `pnpm --silent tsx tools/ff/fetch-flags.ts --names \${=N} > "${STATE}.tmp" || exit 4`,
-  `mv "${AUTHORED}.tmp" "${AUTHORED}" && mv "${STATE}.tmp" "${STATE}"`
+  `mv "${CODE}.tmp" "${CODE}" && mv "${AGENTS}.tmp" "${AGENTS}" && mv "${STATE}.tmp" "${STATE}"`
 ].join(`
 `);
 var REFRESH_FAILURES = {
   1: "the ClickUp repo or its git email was not found",
-  2: "the search of the repo for your flags failed",
-  3: "no flags created by the agents were found in the repo",
+  2: "the search of the repo for its flags failed",
+  3: "no lead's notes name a flag",
   4: "Split did not answer (check HARNESS_TOKEN in ~/.zshrc)"
 };
 function envSummary(e) {
@@ -10028,10 +10031,22 @@ var parse = (text) => {
     return [];
   }
 };
-function flagsOf(authoredText, stateText) {
+function agentsOf(text) {
+  const by = new Map;
+  for (const line of text.split(`
+`)) {
+    const [flag, lead] = line.trim().split(" ");
+    if (flag === undefined || lead === undefined || flag === "" || lead === "")
+      continue;
+    by.set(flag, [...by.get(flag) ?? [], lead]);
+  }
+  return by;
+}
+function flagsOf(codeText, stateText, agentsText) {
+  const named = agentsOf(agentsText);
   const byName = new Map;
-  for (const a of parse(authoredText)) {
-    if (typeof a.flag !== "string" || typeof a.date !== "string")
+  for (const a of parse(codeText)) {
+    if (typeof a.flag !== "string" || typeof a.date !== "string" || !named.has(a.flag))
       continue;
     const added = a.date.slice(0, 10);
     const have = byName.get(a.flag);
@@ -10050,9 +10065,20 @@ function flagsOf(authoredText, stateText) {
       rollout: s === undefined ? "not in Split" : typeof s.rollout_status === "string" ? s.rollout_status : "unknown",
       added,
       file,
+      agents: named.get(name) ?? [],
       envs: Object.entries(s?.environments ?? {}).map(([env, e]) => `${env}: ${envSummary(e)}`)
     };
-  }).sort((a, b) => b.added.localeCompare(a.added) || a.name.localeCompare(b.name));
+  }).sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name));
+}
+function rolloutRank(rollout) {
+  const r = rollout.toLowerCase();
+  if (r.includes("ramp") || r.includes("roll"))
+    return 0;
+  if (r.includes("permanent"))
+    return 3;
+  if (r.includes("releas") || r.includes("full") || r.includes("100"))
+    return 2;
+  return 1;
 }
 function rolloutTone(rollout) {
   const r = rollout.toLowerCase();
@@ -10064,8 +10090,8 @@ function rolloutTone(rollout) {
 }
 var read3 = (exec, path) => exec("zsh", ["-c", `cat "${path}"`], { timeout: 5000 }).then((r) => r.code === 0 ? r.stdout : "", () => "");
 async function readFlagsCache(exec) {
-  const [authored, state] = await Promise.all([read3(exec, AUTHORED), read3(exec, STATE)]);
-  return authored === "" ? null : flagsOf(authored, state);
+  const [code, state, agents] = await Promise.all([read3(exec, CODE), read3(exec, STATE), read3(exec, AGENTS)]);
+  return code === "" || agents === "" ? null : flagsOf(code, state, agents);
 }
 async function refreshFlags(exec) {
   const r = await exec("zsh", ["-lc", REFRESH], { timeout: 240000 }).catch(() => null);
@@ -10078,9 +10104,9 @@ var caption3 = (id, text) => ({ kind: "caption", id, text });
 function flagsBlocks(state) {
   const note = state.error !== null ? [caption3("flags error", `The flags did not refresh: ${state.error}.`)] : [];
   if (state.flags === null)
-    return [...note, caption3("flags loading", state.isRefreshing ? "Finding the flags the agents created and reading their rollout from Split..." : "No flags yet.")];
+    return [...note, caption3("flags loading", state.isRefreshing ? "Finding the flags the leads are working with and reading their rollout from Split..." : "No flags yet.")];
   if (state.flags.length === 0)
-    return [...note, caption3("flags empty", "No flags created by the agents were found.")];
+    return [...note, caption3("flags empty", "No lead's notes name a flag.")];
   return [
     ...note,
     ...state.isRefreshing ? [caption3("flags refreshing", "Refreshing from Split...")] : [],
@@ -10092,7 +10118,7 @@ function flagsBlocks(state) {
       pill: f.rollout,
       tone: rolloutTone(f.rollout),
       envs: f.envs.join("  ·  "),
-      added: `added ${f.added}${f.file === "" ? "" : ` in ${f.file}`}`
+      added: `${f.agents.join(", ")}  ·  added ${f.added}${f.file === "" ? "" : ` in ${f.file}`}`
     }))
   ];
 }

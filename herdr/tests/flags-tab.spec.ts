@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'bun:test'
-import { envSummary, flagsBlocks, flagsOf, rolloutTone, NO_FLAGS } from '../src/flags-tab'
+import { agentsOf, envSummary, flagsBlocks, flagsOf, rolloutRank, rolloutTone, NO_FLAGS } from '../src/flags-tab'
 
 const AUTHORED = JSON.stringify([
   { flag: 'chat-a', file: 'libs/x/chat-feature-flags.ts', date: '2026-07-16T10:00:00+00:00' },
   { flag: 'chat-a', file: 'src/other-feature-flags.ts', date: '2026-08-01T10:00:00+00:00' },
   { flag: 'chat-b', file: 'libs/x/chat-feature-flags.ts', date: '2025-12-17T10:00:00+00:00' },
   { flag: 'gone', file: 'a/b-feature-flags.ts', date: '2026-01-01T10:00:00+00:00' },
+  { flag: 'unrelated', file: 'a/c-feature-flags.ts', date: '2026-02-02T10:00:00+00:00' },
 ])
+// The leads' notes name chat-a (two leads), chat-b and gone; they do not name `unrelated`.
+const AGENTS = 'chat-a dms\nchat-a reviewer\nchat-b sync-threads\ngone nylas\n'
+
 const STATE = JSON.stringify([
   {
     name: 'chat-a',
@@ -21,15 +25,29 @@ const STATE = JSON.stringify([
 ])
 
 describe('the Flags tab', () => {
-  test('lists each flag once, with its first-added day, newest first, and says when Split does not have it', () => {
-    const flags = flagsOf(AUTHORED, STATE)
+  test('lists each flag a lead names once, with its first-added day, newest first, and says when Split does not have it', () => {
+    const flags = flagsOf(AUTHORED, STATE, AGENTS)
     expect(flags.map(f => [f.name, f.added, f.rollout])).toEqual([
       ['chat-a', '2026-07-16', 'Rolling Out'],
       ['gone', '2026-01-01', 'not in Split'],
       ['chat-b', '2025-12-17', 'Released'],
     ])
-    expect(flags[0]).toMatchObject({ url: 'https://example.test/a', file: 'chat-feature-flags.ts', envs: ['qa-be: on 75%, off 25%', 'prod-be: not set'] })
+    expect(flags[0]).toMatchObject({ url: 'https://example.test/a', file: 'chat-feature-flags.ts', agents: ['dms', 'reviewer'], envs: ['qa-be: on 75%, off 25%', 'prod-be: not set'] })
     expect(flags[1]).toMatchObject({ url: '', envs: [] })
+  })
+
+  test('puts flags still rolling out first and permanent ones last', () => {
+    expect(['Permanent', '100% Released', 'Pre-Production', 'Ramping'].sort((a, b) => rolloutRank(a) - rolloutRank(b))).toEqual([
+      'Ramping',
+      'Pre-Production',
+      '100% Released',
+      'Permanent',
+    ])
+  })
+
+  test('reads which leads name each flag', () => {
+    expect(agentsOf(AGENTS).get('chat-a')).toEqual(['dms', 'reviewer'])
+    expect(agentsOf('\n  \nbad\n').size).toBe(0)
   })
 
   test('phrases an environment as its split, killed, or not set', () => {
@@ -45,8 +63,9 @@ describe('the Flags tab', () => {
   })
 
   test('draws a card for each flag, and says so while it reads or when it failed', () => {
-    const cards = flagsBlocks({ ...NO_FLAGS, flags: flagsOf(AUTHORED, STATE) }).filter(b => b.kind === 'flag')
+    const cards = flagsBlocks({ ...NO_FLAGS, flags: flagsOf(AUTHORED, STATE, AGENTS) }).filter(b => b.kind === 'flag')
     expect(cards).toHaveLength(3)
+    expect(cards[0]).toMatchObject({ added: 'dms, reviewer  ·  added 2026-07-16 in chat-feature-flags.ts' })
     expect(flagsBlocks({ ...NO_FLAGS, isRefreshing: true })[0]).toMatchObject({ kind: 'caption', id: 'flags loading' })
     expect(flagsBlocks({ ...NO_FLAGS, error: 'Split did not answer' })[0]).toMatchObject({ kind: 'caption', id: 'flags error' })
   })

@@ -2,7 +2,7 @@ import type { Block, Tone } from './blocks'
 
 type Exec = (command: string, args: string[], opts: { timeout: number }) => Promise<{ code: number; stdout: string }>
 
-/** One flag the agents created, with where its rollout stands. */
+/** One flag a lead's notes name, with where its rollout stands. */
 export type Flag = {
   name: string
   /** Where the flag is managed, or '' when Split does not have it. */
@@ -13,6 +13,8 @@ export type Flag = {
   added: string
   /** The file it is defined in, without its folder. */
   file: string
+  /** The leads whose notes name it, such as `dms` and `reviewer`. */
+  agents: string[]
   /** One short line for each environment, such as `qa-be: off 100%`. */
   envs: string[]
 }
@@ -37,35 +39,38 @@ export const FLAGS_REFRESH_MS = 10 * 60_000
 export const FLAGS_KEY = '7'
 
 const DIR = '$HOME/.config/herdr-app/data'
-const AUTHORED = `${DIR}/inbox-flags-authored.json`
+const CODE = `${DIR}/inbox-flags-code.json`
+const AGENTS = `${DIR}/inbox-flags-agents.txt`
 const STATE = `${DIR}/inbox-flags-state.json`
 
 /**
- * Finds the flags the agents added in the ClickUp repo (git history, local) and reads their rollout state from Split with
- * the repo's own read-only tool. Both are written aside and moved into place only when both succeed, so a failed run
- * leaves the last good data.
+ * Finds the flags the leads are working with and reads their rollout state from Split with the repo's own read-only tool.
+ * A flag counts when a lead's notes name it: the leads write down the flags of the work they hold. The repo's flag
+ * names come from its feature-flag files (git, local). Everything is written aside and moved into place only when all
+ * of it succeeds, so a failed run leaves the last good data.
  */
 const REFRESH = [
   'source "$HOME/.zshrc" >/dev/null 2>&1',
   'cd "$HOME/repo/clickup" || exit 1',
   `mkdir -p "${DIR}"`,
-  'A=$(git config user.email) || exit 1',
-  `pnpm --silent tsx tools/ff/search-codebase.ts --author "$A" > "${AUTHORED}.tmp" || exit 2`,
-  // The flags the agents created: those added by a commit whose message links a Claude Code session, as the factory's PRs do.
-  `AN=$(grep -o '"flag": "[^"]*"' "${AUTHORED}.tmp" | cut -d'"' -f4 | sort -u | tr '\\n' ' ')`,
-  `H=$(git log --author="$A" --grep='claude.ai/code/session_' --format=%H -- '*feature-flag*' | tr '\\n' ' ')`,
-  `O=$(for h in \${=H}; do git show -U0 $h -- '*feature-flag*' | grep '^+[^+]'; done | grep -o "'[a-z0-9][a-z0-9_-]*'" | tr -d "'" | sort -u | tr '\\n' ' ')`,
-  `N=$(print -l \${=AN} | grep -Fx -f <(print -l \${=O}) | tr '\\n' ' ')`,
+  `pnpm --silent tsx tools/ff/search-codebase.ts > "${CODE}.tmp" || exit 2`,
+  `grep -o '"flag": "[^"]*"' "${CODE}.tmp" | cut -d'"' -f4 | sort -u > "${AGENTS}.names"`,
+  `: > "${AGENTS}.tmp"`,
+  'for d in "$HOME"/repo/Factory/memory/*/; do',
+  '  l=${d%/}; l=${l:t}',
+  '  [[ $l == _* ]] && continue',
+  `  cat "$d"*.md 2>/dev/null | grep -oE '[a-z][a-z0-9]+(-[a-z0-9_]+)+' | sort -u | grep -Fx -f "${AGENTS}.names" | sed "s/$/ $l/" >> "${AGENTS}.tmp"`,
+  'done',
+  `N=$(cut -d' ' -f1 "${AGENTS}.tmp" | sort -u | tr '\\n' ' ')`,
   '[ -n "$N" ] || exit 3',
-  `FLAGS="$N" python3 -c 'import json,os,sys;k=set(os.environ["FLAGS"].split());p=sys.argv[1];d=json.load(open(p));json.dump([x for x in d if x["flag"] in k],open(p,"w"))' "${AUTHORED}.tmp"`,
   `pnpm --silent tsx tools/ff/fetch-flags.ts --names \${=N} > "${STATE}.tmp" || exit 4`,
-  `mv "${AUTHORED}.tmp" "${AUTHORED}" && mv "${STATE}.tmp" "${STATE}"`,
+  `mv "${CODE}.tmp" "${CODE}" && mv "${AGENTS}.tmp" "${AGENTS}" && mv "${STATE}.tmp" "${STATE}"`,
 ].join('\n')
 
 const REFRESH_FAILURES: Record<number, string> = {
   1: 'the ClickUp repo or its git email was not found',
-  2: 'the search of the repo for your flags failed',
-  3: 'no flags created by the agents were found in the repo',
+  2: 'the search of the repo for its flags failed',
+  3: "no lead's notes name a flag",
   4: 'Split did not answer (check HARNESS_TOKEN in ~/.zshrc)',
 }
 
@@ -92,11 +97,23 @@ const parse = <T>(text: string): T[] => {
   }
 }
 
-/** The agents' flags from the two files, newest first: each one's first-added day, file and Split state. */
-export function flagsOf(authoredText: string, stateText: string): Flag[] {
+/** The leads each flag is named by, from lines of `flag lead`. */
+export function agentsOf(text: string): Map<string, string[]> {
+  const by = new Map<string, string[]>()
+  for (const line of text.split('\n')) {
+    const [flag, lead] = line.trim().split(' ')
+    if (flag === undefined || lead === undefined || flag === '' || lead === '') continue
+    by.set(flag, [...(by.get(flag) ?? []), lead])
+  }
+  return by
+}
+
+/** The flags the leads' notes name, from the three files, ordered by how far their rollout has gone and then newest first: each one's day added, file, leads and Split state. */
+export function flagsOf(codeText: string, stateText: string, agentsText: string): Flag[] {
+  const named = agentsOf(agentsText)
   const byName = new Map<string, { added: string; file: string }>()
-  for (const a of parse<Authored>(authoredText)) {
-    if (typeof a.flag !== 'string' || typeof a.date !== 'string') continue
+  for (const a of parse<Authored>(codeText)) {
+    if (typeof a.flag !== 'string' || typeof a.date !== 'string' || !named.has(a.flag)) continue
     const added = a.date.slice(0, 10)
     const have = byName.get(a.flag)
     if (have === undefined || added < have.added)
@@ -113,10 +130,20 @@ export function flagsOf(authoredText: string, stateText: string): Flag[] {
         rollout: s === undefined ? 'not in Split' : typeof s.rollout_status === 'string' ? s.rollout_status : 'unknown',
         added,
         file,
+        agents: named.get(name) ?? [],
         envs: Object.entries(s?.environments ?? {}).map(([env, e]) => `${env}: ${envSummary(e)}`),
       }
     })
-    .sort((a, b) => b.added.localeCompare(a.added) || a.name.localeCompare(b.name))
+    .sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name))
+}
+
+/** Flags still being rolled out come first, then the ones not in production yet, then released and permanent ones. */
+export function rolloutRank(rollout: string): number {
+  const r = rollout.toLowerCase()
+  if (r.includes('ramp') || r.includes('roll')) return 0
+  if (r.includes('permanent')) return 3
+  if (r.includes('releas') || r.includes('full') || r.includes('100')) return 2
+  return 1
 }
 
 /** A rollout status's colour: released flags are green, rolling ones amber, the rest quiet. */
@@ -132,8 +159,8 @@ const read = (exec: Exec, path: string) =>
 
 /** Reads the last good data, if any. */
 export async function readFlagsCache(exec: Exec): Promise<Flag[] | null> {
-  const [authored, state] = await Promise.all([read(exec, AUTHORED), read(exec, STATE)])
-  return authored === '' ? null : flagsOf(authored, state)
+  const [code, state, agents] = await Promise.all([read(exec, CODE), read(exec, STATE), read(exec, AGENTS)])
+  return code === '' || agents === '' ? null : flagsOf(code, state, agents)
 }
 
 /** Refreshes the data from the repo and Split. Returns why it failed, or null. */
@@ -152,8 +179,8 @@ const caption = (id: string, text: string): Block => ({ kind: 'caption', id, tex
 export function flagsBlocks(state: FlagsState): Block[] {
   const note: Block[] = state.error !== null ? [caption('flags error', `The flags did not refresh: ${state.error}.`)] : []
   if (state.flags === null)
-    return [...note, caption('flags loading', state.isRefreshing ? 'Finding the flags the agents created and reading their rollout from Split...' : 'No flags yet.')]
-  if (state.flags.length === 0) return [...note, caption('flags empty', 'No flags created by the agents were found.')]
+    return [...note, caption('flags loading', state.isRefreshing ? 'Finding the flags the leads are working with and reading their rollout from Split...' : 'No flags yet.')]
+  if (state.flags.length === 0) return [...note, caption('flags empty', "No lead's notes name a flag.")]
   return [
     ...note,
     ...(state.isRefreshing ? [caption('flags refreshing', 'Refreshing from Split...')] : []),
@@ -166,7 +193,7 @@ export function flagsBlocks(state: FlagsState): Block[] {
         pill: f.rollout,
         tone: rolloutTone(f.rollout),
         envs: f.envs.join('  ·  '),
-        added: `added ${f.added}${f.file === '' ? '' : ` in ${f.file}`}`,
+        added: `${f.agents.join(', ')}  ·  added ${f.added}${f.file === '' ? '' : ` in ${f.file}`}`,
       }),
     ),
   ]

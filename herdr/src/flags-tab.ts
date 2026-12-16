@@ -134,7 +134,9 @@ export function flagsOf(codeText: string, stateText: string, agentsText: string)
         added,
         file,
         agents: named.get(name) ?? [],
-        envs: Object.entries(s?.environments ?? {}).map(([env, e]) => `${env}: ${envSummary(e)}`),
+        envs: Object.entries(s?.environments ?? {})
+          .filter(([env]) => env.endsWith('-be'))
+          .map(([env, e]) => `${env}: ${envSummary(e)}`),
       }
     })
     .filter(f => rolloutRank(f.rollout) < 2)

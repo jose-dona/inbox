@@ -77,3 +77,10 @@ describe('a flag with no code entry', () => {
     expect(flags.map(f => [f.name, f.added, f.file, f.agents])).toEqual([['chat-sync-threads-sd-cleanup', '', '', ['sync-threads']]])
   })
 })
+
+describe('environments', () => {
+  test('shows only the backend ones', () => {
+    const state = JSON.stringify([{ name: 'a-flag', rollout_status: 'Ramping', environments: { 'prod-be': { configured: false }, 'prod-fe': { configured: false }, 'qa-be': { configured: false } } }])
+    expect(flagsOf('[]', state, 'a-flag dms\n')[0]?.envs).toEqual(['prod-be: not set', 'qa-be: not set'])
+  })
+})

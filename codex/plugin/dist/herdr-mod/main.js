@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T17:32:11.108Z. 694030 characters follow.
+// Built at 2026-12-16T17:33:05.057Z. 694160 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -10015,6 +10015,7 @@ var REFRESH_FAILURES = {
   3: "no lead's notes name a flag",
   4: "Split did not answer (check HARNESS_TOKEN in ~/.zshrc)"
 };
+var envRank = (env) => ["qa", "staging", "prod"].findIndex((p) => env.startsWith(p));
 function envSummary(e) {
   if (e.killed === true)
     return "killed";
@@ -10068,7 +10069,7 @@ function flagsOf(codeText, stateText, agentsText) {
       added,
       file,
       agents: named.get(name) ?? [],
-      envs: Object.entries(s?.environments ?? {}).filter(([env]) => env.endsWith("-be")).map(([env, e]) => `${env}: ${envSummary(e)}`)
+      envs: Object.entries(s?.environments ?? {}).filter(([env]) => env.endsWith("-be")).sort(([a], [b]) => envRank(a) - envRank(b)).map(([env, e]) => `${env}: ${envSummary(e)}`)
     };
   }).filter((f) => rolloutRank(f.rollout) < 2).sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name));
 }

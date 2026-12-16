@@ -78,6 +78,9 @@ type Authored = { flag?: unknown; file?: unknown; date?: unknown }
 type SplitRuleSummary = { configured?: boolean; killed?: boolean; default_rule?: Record<string, number> }
 type SplitFlag = { name?: unknown; link?: unknown; rollout_status?: unknown; environments?: Record<string, SplitRuleSummary> }
 
+/** Environments read in the order a change travels: qa, then staging, then prod. */
+const envRank = (env: string): number => ['qa', 'staging', 'prod'].findIndex(p => env.startsWith(p))
+
 /** One environment's setting as a short phrase: `off 100%`, `on 25%, off 75%`, `killed` or `not set`. */
 export function envSummary(e: SplitRuleSummary): string {
   if (e.killed === true) return 'killed'
@@ -136,6 +139,7 @@ export function flagsOf(codeText: string, stateText: string, agentsText: string)
         agents: named.get(name) ?? [],
         envs: Object.entries(s?.environments ?? {})
           .filter(([env]) => env.endsWith('-be'))
+          .sort(([a], [b]) => envRank(a) - envRank(b))
           .map(([env, e]) => `${env}: ${envSummary(e)}`),
       }
     })

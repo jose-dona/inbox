@@ -79,8 +79,8 @@ describe('a flag with no code entry', () => {
 })
 
 describe('environments', () => {
-  test('shows only the backend ones', () => {
-    const state = JSON.stringify([{ name: 'a-flag', rollout_status: 'Ramping', environments: { 'prod-be': { configured: false }, 'prod-fe': { configured: false }, 'qa-be': { configured: false } } }])
-    expect(flagsOf('[]', state, 'a-flag dms\n')[0]?.envs).toEqual(['prod-be: not set', 'qa-be: not set'])
+  test('shows only the backend ones, qa then staging then prod', () => {
+    const state = JSON.stringify([{ name: 'a-flag', rollout_status: 'Ramping', environments: { 'prod-be': { configured: false }, 'prod-fe': { configured: false }, 'staging-be': { configured: false }, 'qa-be': { configured: false } } }])
+    expect(flagsOf('[]', state, 'a-flag dms\n')[0]?.envs).toEqual(['qa-be: not set', 'staging-be: not set', 'prod-be: not set'])
   })
 })

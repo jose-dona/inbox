@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { agentsOf, envSummary, flagsBlocks, flagsOf, rolloutRank, rolloutTone, NO_FLAGS } from '../src/flags-tab'
+import { agentsOf, envSummary, envTile, flagsBlocks, flagsOf, rolloutRank, rolloutTone, NO_FLAGS } from '../src/flags-tab'
 
 const AUTHORED = JSON.stringify([
   { flag: 'chat-a', file: 'libs/x/chat-feature-flags.ts', date: '2026-07-16T10:00:00+00:00' },
@@ -82,5 +82,16 @@ describe('environments', () => {
   test('shows only the backend ones, qa then staging then prod', () => {
     const state = JSON.stringify([{ name: 'a-flag', rollout_status: 'Ramping', environments: { 'prod-be': { configured: false }, 'prod-fe': { configured: false }, 'staging-be': { configured: false }, 'qa-be': { configured: false } } }])
     expect(flagsOf('[]', state, 'a-flag dms\n')[0]?.envs).toEqual(['qa-be: not set', 'staging-be: not set', 'prod-be: not set'])
+  })
+})
+
+describe('environment tiles', () => {
+  test('name the environment and say how it stands', () => {
+    expect(envTile('qa-be: on 100%')).toEqual({ label: 'QA', headline: 'On', detail: '100%', tone: 'success' })
+    expect(envTile('staging-be: off 100%')).toEqual({ label: 'Staging', headline: 'Off', detail: '100%', tone: 'warning' })
+    expect(envTile('prod-be: not set')).toEqual({ label: 'Prod', headline: 'Not set', detail: '', tone: 'muted' })
+    expect(envTile('prod-be: killed')).toMatchObject({ headline: 'Killed', tone: 'error' })
+    expect(envTile('prod-be: on 50%, off 50%')).toEqual({ label: 'Prod', headline: 'Mixed', detail: 'on 50%, off 50%', tone: 'working' })
+    expect(envTile('qa-be: default_ttl 100%')).toEqual({ label: 'QA', headline: 'default ttl', detail: '100%', tone: 'working' })
   })
 })

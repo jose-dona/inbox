@@ -1,4 +1,4 @@
-import type { Block, Tone } from './blocks'
+import type { Block, FlagEnv, Tone } from './blocks'
 
 type Exec = (command: string, args: string[], opts: { timeout: number }) => Promise<{ code: number; stdout: string }>
 
@@ -147,6 +147,22 @@ export function flagsOf(codeText: string, stateText: string, agentsText: string)
     .sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name))
 }
 
+const ENV_LABELS: Record<string, string> = { qa: 'QA', staging: 'Staging', prod: 'Prod' }
+
+/** `qa-be: on 100%` as a tile: `QA`, a headline word, the detail and a tone. */
+export function envTile(text: string): FlagEnv {
+  const [name = '', value = ''] = text.split(': ')
+  const key = name.replace(/-be$/, '')
+  const label = ENV_LABELS[key] ?? key
+  if (value === 'not set') return { label, headline: 'Not set', detail: '', tone: 'muted' }
+  if (value === 'killed') return { label, headline: 'Killed', detail: '', tone: 'error' }
+  const [first = ''] = value.split(' ')
+  const detail = value.replace(/^\S+ /, '')
+  if (first === 'on' && !value.includes('off')) return { label, headline: 'On', detail, tone: 'success' }
+  if (first === 'off' && !value.includes('on ')) return { label, headline: 'Off', detail, tone: 'warning' }
+  return { label, headline: value.includes(', ') ? 'Mixed' : first.replace(/_/g, ' '), detail: value.includes(', ') ? value : detail, tone: 'working' }
+}
+
 /** Flags still being rolled out come first, then the ones not in production yet, then released and permanent ones. */
 export function rolloutRank(rollout: string): number {
   const r = rollout.toLowerCase()
@@ -202,7 +218,7 @@ export function flagsBlocks(state: FlagsState): Block[] {
         url: f.url,
         pill: f.rollout,
         tone: rolloutTone(f.rollout),
-        envs: f.envs.join('  ·  '),
+        envs: f.envs.map(envTile),
         added: f.added === '' ? f.agents.join(', ') : `${f.agents.join(', ')}  ·  added ${f.added}${f.file === '' ? '' : ` in ${f.file}`}`,
       }),
     ),

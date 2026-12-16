@@ -2,7 +2,7 @@ import { div } from 'gpui-kit'
 import type { Element } from 'gpui-kit'
 import { h_flex, v_flex } from 'gpui-base'
 import type { Block } from './blocks'
-import { EDGE, colorOf } from './paint-theme'
+import { EDGE, colorOf, tint } from './paint-theme'
 import type { Paint } from './paint-theme'
 
 type FlagBlock = Extract<Block, { kind: 'flag' }>
@@ -41,7 +41,30 @@ export function flagEl(b: FlagBlock, p: Paint): Element {
             .child(div().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill))
             .child(linked.child(b.name)),
         )
-        .child(div().min_w(0).whitespace_normal().text_color(t.foreground).child(b.envs === '' ? 'No environments configured.' : b.envs))
+        .child(
+          b.envs.length === 0
+            ? div().text_color(t.muted).child('No environments configured.')
+            : h_flex()
+                .gap(8)
+                .children(
+                  b.envs.map(e => {
+                    const c = colorOf(t, e.tone)
+                    return v_flex()
+                      .flex_1()
+                      .min_w(0)
+                      .gap(2)
+                      .px(10)
+                      .py(6)
+                      .rounded(8)
+                      .border_1()
+                      .border_color(tint(c, 0.45))
+                      .bg(tint(c, 0.1))
+                      .child(div().text_color(t.muted).child(e.label))
+                      .child(div().font_semibold().text_color(c).child(`\u25CF ${e.headline}`))
+                      .child(div().min_w(0).whitespace_normal().text_color(t.muted).child(e.detail === '' ? '\u00A0' : e.detail))
+                  }),
+                ),
+        )
         .child(div().text_color(t.muted).child(b.added)),
     )
 }

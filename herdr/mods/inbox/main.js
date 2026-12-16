@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T17:33:05.057Z. 694160 characters follow.
+// Built at 2026-12-16T17:34:18.710Z. 695442 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -10073,6 +10073,23 @@ function flagsOf(codeText, stateText, agentsText) {
     };
   }).filter((f) => rolloutRank(f.rollout) < 2).sort((a, b) => rolloutRank(a.rollout) - rolloutRank(b.rollout) || b.added.localeCompare(a.added) || a.name.localeCompare(b.name));
 }
+var ENV_LABELS = { qa: "QA", staging: "Staging", prod: "Prod" };
+function envTile(text) {
+  const [name = "", value = ""] = text.split(": ");
+  const key = name.replace(/-be$/, "");
+  const label = ENV_LABELS[key] ?? key;
+  if (value === "not set")
+    return { label, headline: "Not set", detail: "", tone: "muted" };
+  if (value === "killed")
+    return { label, headline: "Killed", detail: "", tone: "error" };
+  const [first = ""] = value.split(" ");
+  const detail = value.replace(/^\S+ /, "");
+  if (first === "on" && !value.includes("off"))
+    return { label, headline: "On", detail, tone: "success" };
+  if (first === "off" && !value.includes("on "))
+    return { label, headline: "Off", detail, tone: "warning" };
+  return { label, headline: value.includes(", ") ? "Mixed" : first.replace(/_/g, " "), detail: value.includes(", ") ? value : detail, tone: "working" };
+}
 function rolloutRank(rollout) {
   const r = rollout.toLowerCase();
   if (r.includes("ramp") || r.includes("roll"))
@@ -10120,7 +10137,7 @@ function flagsBlocks(state) {
       url: f.url,
       pill: f.rollout,
       tone: rolloutTone(f.rollout),
-      envs: f.envs.join("  ·  "),
+      envs: f.envs.map(envTile),
       added: f.added === "" ? f.agents.join(", ") : `${f.agents.join(", ")}  ·  added ${f.added}${f.file === "" ? "" : ` in ${f.file}`}`
     }))
   ];
@@ -13038,7 +13055,10 @@ function flagEl(b, p) {
     cx.stop_propagation();
     p.open(b.url);
   }) : name.text_color(t.foreground);
-  return div26().pl(EDGE).pr(EDGE).child(v_flex13().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(h_flex15().gap(8).items_center().child(div26().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).child(linked.child(b.name))).child(div26().min_w(0).whitespace_normal().text_color(t.foreground).child(b.envs === "" ? "No environments configured." : b.envs)).child(div26().text_color(t.muted).child(b.added)));
+  return div26().pl(EDGE).pr(EDGE).child(v_flex13().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(h_flex15().gap(8).items_center().child(div26().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).child(linked.child(b.name))).child(b.envs.length === 0 ? div26().text_color(t.muted).child("No environments configured.") : h_flex15().gap(8).children(b.envs.map((e) => {
+    const c = colorOf(t, e.tone);
+    return v_flex13().flex_1().min_w(0).gap(2).px(10).py(6).rounded(8).border_1().border_color(tint(c, 0.45)).bg(tint(c, 0.1)).child(div26().text_color(t.muted).child(e.label)).child(div26().font_semibold().text_color(c).child(`● ${e.headline}`)).child(div26().min_w(0).whitespace_normal().text_color(t.muted).child(e.detail === "" ? " " : e.detail));
+  }))).child(div26().text_color(t.muted).child(b.added)));
 }
 
 // src/paint-blocks.ts

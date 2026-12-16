@@ -35,6 +35,9 @@ export type Tone =
   | 'muted'
   | null
 
+/** One environment of a flag as a tile: its name, a headline word (On, Off, Not set, Killed, Mixed), the detail and the tone. */
+export type FlagEnv = { label: string; headline: string; detail: string; tone: Tone }
+
 export type Mark = {
   text: string
   tone: Tone
@@ -421,7 +424,7 @@ export type Block =
   | { kind: 'caption'; id: string; text: string }
   | { kind: 'update'; id: string; text: string; by: string; ago: string; label: string }
   | { kind: 'updates-bar'; id: string; count: number; label: string }
-  | { kind: 'flag'; id: string; name: string; url: string; pill: string; tone: Tone; envs: string; added: string }
+  | { kind: 'flag'; id: string; name: string; url: string; pill: string; tone: Tone; envs: FlagEnv[]; added: string }
   /** A task as a raised card: its status pill and title, then the ten-step bar, the count and the next step. */
   | { kind: 'card'; id: string; pill: string; tone: Tone; title: string; url: string; done: number; steps: string[]; next: string }
   /**

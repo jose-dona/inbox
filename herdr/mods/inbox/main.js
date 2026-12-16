@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-16T17:34:18.710Z. 695442 characters follow.
+// Built at 2026-12-16T17:37:03.906Z. 695437 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -13055,9 +13055,9 @@ function flagEl(b, p) {
     cx.stop_propagation();
     p.open(b.url);
   }) : name.text_color(t.foreground);
-  return div26().pl(EDGE).pr(EDGE).child(v_flex13().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(h_flex15().gap(8).items_center().child(div26().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).child(linked.child(b.name))).child(b.envs.length === 0 ? div26().text_color(t.muted).child("No environments configured.") : h_flex15().gap(8).children(b.envs.map((e) => {
+  return div26().pl(EDGE).pr(EDGE).child(v_flex13().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(h_flex15().gap(8).items_center().child(div26().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).child(linked.child(b.name))).child(b.envs.length === 0 ? div26().text_color(t.muted).child("No environments configured.") : h_flex15().gap(6).flex_wrap().children(b.envs.map((e) => {
     const c = colorOf(t, e.tone);
-    return v_flex13().flex_1().min_w(0).gap(2).px(10).py(6).rounded(8).border_1().border_color(tint(c, 0.45)).bg(tint(c, 0.1)).child(div26().text_color(t.muted).child(e.label)).child(div26().font_semibold().text_color(c).child(`● ${e.headline}`)).child(div26().min_w(0).whitespace_normal().text_color(t.muted).child(e.detail === "" ? " " : e.detail));
+    return h_flex15().flex_none().gap(5).items_center().px(8).py(2).rounded(6).border_1().border_color(tint(c, 0.45)).bg(tint(c, 0.1)).child(div26().text_color(t.muted).child(e.label)).child(div26().font_semibold().text_color(c).child(`● ${e.headline}`)).child(e.detail === "" ? div26() : div26().text_color(t.muted).child(e.detail));
   }))).child(div26().text_color(t.muted).child(b.added)));
 }
 

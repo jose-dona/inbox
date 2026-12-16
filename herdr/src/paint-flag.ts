@@ -45,23 +45,24 @@ export function flagEl(b: FlagBlock, p: Paint): Element {
           b.envs.length === 0
             ? div().text_color(t.muted).child('No environments configured.')
             : h_flex()
-                .gap(8)
+                .gap(6)
+                .flex_wrap()
                 .children(
                   b.envs.map(e => {
                     const c = colorOf(t, e.tone)
-                    return v_flex()
-                      .flex_1()
-                      .min_w(0)
-                      .gap(2)
-                      .px(10)
-                      .py(6)
-                      .rounded(8)
+                    return h_flex()
+                      .flex_none()
+                      .gap(5)
+                      .items_center()
+                      .px(8)
+                      .py(2)
+                      .rounded(6)
                       .border_1()
                       .border_color(tint(c, 0.45))
                       .bg(tint(c, 0.1))
                       .child(div().text_color(t.muted).child(e.label))
                       .child(div().font_semibold().text_color(c).child(`\u25CF ${e.headline}`))
-                      .child(div().min_w(0).whitespace_normal().text_color(t.muted).child(e.detail === '' ? '\u00A0' : e.detail))
+                      .child(e.detail === '' ? div() : div().text_color(t.muted).child(e.detail))
                   }),
                 ),
         )

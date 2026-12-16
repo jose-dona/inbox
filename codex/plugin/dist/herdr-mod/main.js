@@ -1,5 +1,5 @@
 // Built by herdr/build.ts with Bun 1.4.4 from herdr/src and core/. Do not edit.
-// Built at 2026-12-10T07:26:20.010Z. 663394 characters follow.
+// Built at 2026-12-16T07:10:54.328Z. 685288 characters follow.
 
 // src/main.ts
 import { View } from "gpui-kit";
@@ -475,7 +475,10 @@ function sessionPrs(s) {
     repo: branchRef ? parseRef(branchRef).repo : s.place?.repo ?? null
   };
 }
+var IGNORED_REPOS = ["time-loop/dmj-skills"];
 function isLeftOut(prState, ref) {
+  if (IGNORED_REPOS.includes(parseRef(ref).repo.toLowerCase()))
+    return true;
   const view = prState.views[ref];
   return view !== undefined && !isKeptPr(view);
 }
@@ -6728,6 +6731,9 @@ class CodexDaemonAnswers {
   }
 }
 
+// src/tab-flags.ts
+var tabFlags = { hideStatus: true };
+
 // ../core/view/inline.ts
 var INLINE = /`([^`\n]+)`|\*\*(?=\S)(.+?)(?<=\S)\*\*(?!\*)|~~(?=\S)(.+?)(?<=\S)~~|(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])|(?<!\w)_(?=\S)([^_\n]+?)(?<=\S)_(?!\w)|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g;
 function parseInline(text, outer = {}) {
@@ -6778,7 +6784,8 @@ function emptyBlock(tab, empty, parts = null) {
 }
 
 // src/keys.ts
-function stepTab(tabs, by) {
+function stepTab(all, by) {
+  const tabs = tabFlags.hideStatus ? all.filter((t) => t.id !== "overview") : all;
   const at = tabs.findIndex((t) => t.isSelected);
   return tabs[(at + by + tabs.length) % tabs.length]?.id ?? null;
 }
@@ -8290,7 +8297,7 @@ var buttonsEl = (buttons, p, indent, isInert = false, followsAnswers = false, ab
   const others = buttons.filter((b) => !b.isFollowUp);
   return h_flex().flex_wrap().items_center().gap(CONTROL_GAP).pt(above).pl(indent - outdent).children(others.map((b) => shown(b, buttonEl(b, p, inertOf(b), true)))).when(followUps.length > 0, (e) => e.child(h_flex().flex_wrap().items_center().ml(outdent).gap_x(CONTROL_GAP).gap_y(INSIDE_GAP).children(followUps.map((b) => shown(b, buttonEl(b, p, inertOf(b)))))));
 };
-var markEl = (m, t, tint = null) => m?.text === NEEDS_YOU_MARKS.task.mark || m?.text === TASK_MARK.mark ? h_flex().w(MARK_W).h(LINE_HEIGHT).flex_none().items_center().child(checkboxEl(tint ?? (m.tone === null ? t.muted : colorOf(t, m.tone)), m.text === NEEDS_YOU_MARKS.task.mark)) : div3().w(MARK_W).flex_none().text_color(tint ?? (m === null || m.tone === null ? t.muted : colorOf(t, m.tone))).when(m?.isRunning === true, (e) => e.loop("opacity", { from: 1, to: 0.3, period: RUNNING_PULSE_MS })).child(m?.text ?? "");
+var markEl = (m, t, tint = null) => m?.text === NEEDS_YOU_MARKS.task.mark || m?.text === TASK_MARK.mark ? h_flex().w(MARK_W).h(LINE_HEIGHT).flex_none().items_center().child(checkboxEl(tint ?? (m.tone === null ? t.muted : colorOf(t, m.tone)), m.text === NEEDS_YOU_MARKS.task.mark)) : div3().w(MARK_W).flex_none().text_color(tint ?? (m === null || m.tone === null ? t.muted : colorOf(t, m.tone))).when(m?.hint !== undefined, (e) => e.tooltip(m?.hint ?? "")).when(m?.isRunning === true, (e) => e.loop("opacity", { from: 1, to: 0.3, period: RUNNING_PULSE_MS })).child(m?.text ?? "");
 var lineEl = (text, color, indent = MARK_W) => div3().pl(indent).pt(INSIDE_GAP).whitespace_normal().text_color(color).child(text);
 var nestedEl = (el, depth) => el.relative().left(depth * NEST).spring("left", HEIGHT_SPRING).pr(EDGE + depth * NEST);
 var handedFade = (handed) => ({ duration: handed.ms, easing: handed.isEasedIn ? "ease-in" : "ease-out" });
@@ -8333,8 +8340,13 @@ var helpButton = {
   does: { is: "view", change: { toggleHelp: true } }
 };
 var helpIconEl = (t, isSelected) => h_flex2().w(HELP_ICON).h(HELP_ICON).flex_none().items_center().justify_center().rounded(HELP_ICON / 2).border_1().border_color(isSelected ? t.foreground : t.muted).when(!isSelected, (e) => e.hover((s) => s.border_color(t.foreground))).text_size(HELP_ICON_TEXT).font_semibold().child(HELP_COPY.icon);
-function tabsEl(tabs, isHelpShown, p) {
+function tasksCellEl(cell, p, id = "tab tasks") {
   const { t } = p;
+  return h_flex2().id(id).h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(cell.badge ? `${cell.label}, ${cell.badge}` : cell.label).when(cell.isSelected, (e) => e.bg(t.raised).text_color(t.foreground).font_semibold()).when(!cell.isSelected, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).on_click((_e, cx) => cell.onPick(cx)).child(cell.label).when(cell.badge !== null, (e) => e.child(div4().font_normal().pl(SMALL_GAP).child(cell.badge ?? "")));
+}
+function tabsEl(allTabs, isHelpShown, p, tasks = null, updates = null) {
+  const { t } = p;
+  const tabs = tabFlags.hideStatus ? allTabs.filter((tab) => tab.id !== "overview") : allTabs;
   const wordsWidth = p.heights.widthOf(TAB_WORDS);
   const isWordsFit = wordsWidth === undefined || wordsWidth <= p.tabRowRoom;
   const { naming } = fitTabs([p.tabRowRoom], (name) => name === "symbols" || isWordsFit);
@@ -8342,7 +8354,7 @@ function tabsEl(tabs, isHelpShown, p) {
     const isTabSelected = tab.isSelected && !isHelpShown;
     const isCountGone = tab.count === "fading" || tab.count === "closing";
     return h_flex2().id(`tab ${tab.id}`).h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(tab.badge && !isCountGone ? `${tab.label}, ${tab.badge}` : tab.label).when(isTabSelected, (e) => e.bg(t.raised).text_color(t.foreground).font_semibold()).when(!isTabSelected, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).when(naming === "symbols", (e) => e.tooltip(tab.label)).on_click((_e, cx) => p.pick(tab.id, cx)).child(tabName(tab, naming)).when(tab.badge !== null, (e) => e.child(countEl(tab, p)));
-  })).child(div4().flex_1()).child(h_flex2().id("help").h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(helpButton.label).when(isHelpShown, (e) => e.bg(t.raised).text_color(t.foreground)).when(!isHelpShown, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).on_click((_e, cx) => p.press(helpButton, cx)).child(helpIconEl(t, isHelpShown))).child(tabWordsEl(tabs, p));
+  })).when(tasks !== null, (e) => e.child(tasksCellEl(tasks, p))).when(updates !== null, (e) => e.child(tasksCellEl(updates, p, "tab updates"))).child(div4().flex_1()).child(h_flex2().id("help").h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).accessibility_label(helpButton.label).when(isHelpShown, (e) => e.bg(t.raised).text_color(t.foreground)).when(!isHelpShown, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground))).on_click((_e, cx) => p.press(helpButton, cx)).child(helpIconEl(t, isHelpShown))).child(tabWordsEl(tabs, p));
 }
 var TAB_WORDS = "tab words";
 function tabWordsEl(tabs, p) {
@@ -9556,8 +9568,420 @@ function listEl({ p, scroll, place, cx, rows, onHeight, onUse, onClick }) {
 }
 
 // src/paint-scope.ts
-import { div as div24 } from "gpui-kit";
-import { h_flex as h_flex14, v_flex as v_flex13 } from "gpui-base";
+import { div as div27 } from "gpui-kit";
+import { h_flex as h_flex16, v_flex as v_flex15 } from "gpui-base";
+
+// ../core/domain/factory-tasks.ts
+var STAGE_OF_STATUS = {
+  intake: "intake",
+  "agent working": "coding",
+  "in review": "in review",
+  "qa testing": "testing",
+  "ready to merge": "approved",
+  "ready to post": "approved",
+  complete: "done"
+};
+var NO_STAGE_OF_STATUS = {
+  "human needed": "human needed",
+  paused: "paused"
+};
+var textOf = (raw) => typeof raw === "string" ? raw : "";
+var recordOf2 = (raw) => typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw : {};
+function factoryTaskOf(raw) {
+  const row = recordOf2(raw);
+  const id = textOf(row.id);
+  const name = textOf(row.name).trim();
+  if (id === "" || name === "")
+    return null;
+  const status = textOf(recordOf2(row.status).status);
+  const key = status.toLowerCase();
+  return {
+    id,
+    name,
+    url: textOf(row.url),
+    status,
+    stage: STAGE_OF_STATUS[key] ?? null,
+    noStage: NO_STAGE_OF_STATUS[key] ?? null
+  };
+}
+function factoryTasksOf(response) {
+  const tasks = recordOf2(response).tasks;
+  if (!Array.isArray(tasks))
+    return [];
+  return tasks.map(factoryTaskOf).filter((t) => t !== null);
+}
+
+// ../core/runtime/factory-tasks-fetch.ts
+var DEFAULT_CLICKUP_API = "https://api.clickup.com/api/v2";
+var MAX_PAGES = 20;
+async function readFactoryTasks(readPage) {
+  const tasks = [];
+  for (let page = 0;page < MAX_PAGES; page++) {
+    const res = await readPage(page);
+    if (!res.ok)
+      return { ok: false, reason: res.reason };
+    tasks.push(...factoryTasksOf(res.body));
+    const body = typeof res.body === "object" && res.body !== null ? res.body : {};
+    if (body.last_page === true)
+      return { ok: true, tasks };
+  }
+  return { ok: false, reason: "too many pages" };
+}
+
+// src/tasks-tab.ts
+var NO_TASKS = { isOpen: false, read: null, readAt: null };
+var TASKS_REFRESH_MS = 60000;
+var TASKS_KEY = "5";
+function openTaskCount(read) {
+  if (read === null || !read.ok)
+    return 0;
+  return read.tasks.filter((t) => t.stage !== "done").length;
+}
+var SAMPLE_TASKS = [
+  {
+    id: "s1",
+    name: "Sample: stage chart for a task",
+    url: "",
+    status: "agent working",
+    stage: "coding",
+    noStage: null,
+    steps: 5
+  },
+  { id: "s2", name: "Sample: review round on a PR", url: "", status: "in review", stage: "in review", noStage: null },
+  {
+    id: "s3",
+    name: "Sample: wait for a decision",
+    url: "",
+    status: "human needed",
+    stage: null,
+    noStage: "human needed"
+  },
+  { id: "s4", name: "Sample: finished task", url: "", status: "complete", stage: "done", noStage: null }
+];
+var STEPS = [
+  "Plan",
+  "Build draft",
+  "Independent review",
+  "Dona draft review",
+  "Code Review",
+  "Bots and CI",
+  "AI review and QA",
+  "Human reviewers",
+  "mirrord check",
+  "Merge"
+];
+var GROUPS = [
+  ["Needs you", ["human needed"]],
+  ["Working", ["agent working", "in review"]],
+  ["Waiting", ["qa testing", "qa testing pass", "qa testing fail", "ready to merge", "ready to post"]],
+  ["Queued", ["intake"]],
+  ["Paused", ["paused"]]
+];
+function tasksBlocks(state) {
+  const { read } = state;
+  if (read === null)
+    return [caption("tasks loading", "Reading the factory tasks...")];
+  if (!read.ok && read.reason === "not configured")
+    return [caption("tasks sample", SAMPLE_NOTE), ...taskLines(SAMPLE_TASKS)];
+  if (!read.ok)
+    return [caption("tasks error", `The factory tasks did not load: ${read.reason}.`)];
+  const open = read.tasks.filter((t) => t.status !== "complete");
+  if (open.length === 0)
+    return [caption("tasks empty", "No open factory tasks.")];
+  const blocks = [];
+  for (const [title, statuses] of GROUPS) {
+    const rows = open.filter((t) => statuses.includes(t.status.toLowerCase()));
+    if (rows.length === 0)
+      continue;
+    blocks.push({
+      kind: "heading",
+      id: `tasks group ${title}`,
+      text: title,
+      count: rows.length,
+      mark: null,
+      buttons: [],
+      isLabel: true
+    });
+    blocks.push(...taskLines(rows));
+  }
+  return blocks;
+}
+var SAMPLE_NOTE = "Sample tasks. The Board data is not readable yet; add CLICKUP_API_TOKEN and INBOX_FACTORY_LIST_ID to ~/.zshrc for the live list.";
+function toneOfTask(t) {
+  if (t.noStage === "human needed")
+    return "needsYou";
+  if (t.noStage === "paused")
+    return "muted";
+  if (t.stage === "done")
+    return "success";
+  if (t.status.toLowerCase() === "agent working")
+    return "warning";
+  return "muted";
+}
+function taskLines(tasks) {
+  return tasks.map((t) => {
+    const done = t.steps ?? 0;
+    return {
+      kind: "card",
+      id: `task ${t.id}`,
+      pill: t.status,
+      tone: toneOfTask(t),
+      title: t.name,
+      url: t.url,
+      done,
+      steps: STEPS,
+      next: done >= 10 ? "Done" : `Next: ${STEPS[done]}`
+    };
+  });
+}
+function caption(id, text) {
+  return { kind: "caption", id, text };
+}
+var PAGE_SCRIPT = [
+  'source "$HOME/.zshrc" >/dev/null 2>&1',
+  'if [ -z "$CLICKUP_API_TOKEN" ] || [ -z "$INBOX_FACTORY_LIST_ID" ]; then echo NOT_CONFIGURED; exit 0; fi',
+  `out=$(curl -s -m 15 -H "Authorization: $CLICKUP_API_TOKEN" -w "\\n%{http_code}" "\${INBOX_CLICKUP_API_BASE:-${DEFAULT_CLICKUP_API}}/list/$INBOX_FACTORY_LIST_ID/task?include_closed=false&page=$1")`,
+  'printf "%s" "$out"'
+].join(`
+`);
+function pageOf(stdout) {
+  if (stdout.trim() === "NOT_CONFIGURED")
+    return { ok: false, reason: "not configured" };
+  const at = stdout.lastIndexOf(`
+`);
+  const status = Number(stdout.slice(at + 1));
+  if (at < 0 || !Number.isInteger(status))
+    return { ok: false, reason: "no answer" };
+  if (status < 200 || status >= 300)
+    return { ok: false, reason: `http ${status}` };
+  try {
+    return { ok: true, body: JSON.parse(stdout.slice(0, at)) };
+  } catch {
+    return { ok: false, reason: "bad response" };
+  }
+}
+function readTasksThroughShell(exec) {
+  return readFactoryTasks(async (page) => {
+    const out = await exec("zsh", ["-c", PAGE_SCRIPT, "zsh", String(page)], { timeout: 20000 }).catch(() => null);
+    return out === null ? { ok: false, reason: "unreachable" } : pageOf(out.stdout);
+  });
+}
+function stepsDoneOf(status, pr) {
+  switch (status) {
+    case "complete":
+      return 10;
+    case "ready to merge":
+      return 9;
+    case "qa testing pass":
+      return 8;
+    case "qa testing":
+      return 7;
+    case "qa testing fail":
+      return 6;
+    case "in review":
+      return 5;
+    case "human needed":
+      return 3;
+    case "agent working":
+      if (pr === undefined)
+        return 1;
+      if (pr.draft === true)
+        return pr.ci === "pending" ? 1 : 2;
+      return 5;
+    default:
+      return 0;
+  }
+}
+function tasksOfBoard(raw) {
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "bad response" };
+  }
+  const prs = Array.isArray(data.prs) ? data.prs : [];
+  const rows = Array.isArray(data.tasks) ? data.tasks : [];
+  const tasks = [];
+  for (const r of rows) {
+    const task = factoryTaskOf({ id: r.id, name: r.name, url: r.url, status: { status: r.status ?? "" } });
+    if (task === null)
+      continue;
+    tasks.push({ ...task, steps: stepsDoneOf(task.status.toLowerCase(), prs.find((p) => p.card === task.id)) });
+  }
+  return { ok: true, tasks };
+}
+async function readBoardTasksThroughShell(exec) {
+  const out = await exec("zsh", ["-c", 'cat "$HOME/repo/Factory/board/data.json"'], { timeout: 5000 }).catch(() => null);
+  if (out !== null && out.code === 0) {
+    const read = tasksOfBoard(out.stdout);
+    if (read.ok)
+      return read;
+  }
+  return readTasksThroughShell(exec);
+}
+
+// src/updates-tab.ts
+var NO_UPDATES = { isOpen: false, items: null, readAt: null, dismissed: [], cards: {} };
+var UPDATES_REFRESH_MS = 30000;
+var UPDATES_KEY = "6";
+var MAX_UPDATES = 150;
+var READ_FILE = "$HOME/.config/herdr-app/data/inbox-updates-read.json";
+var COORDINATOR_EVENTS = "$HOME/repo/Factory Docs/.state/events.jsonl";
+var BOARD_FILE = "$HOME/repo/Factory Docs/.state/board.json";
+var REPORTS_DIR = "$HOME/.config/herdr-app/worklog/inbox";
+var FACTORY_EVENTS = "$HOME/repo/Factory/state/events.jsonl";
+var BUILDER_KINDS = {
+  handback: "handed back",
+  started: "started",
+  done: "done",
+  blocked: "blocked",
+  question: "asks"
+};
+var lines = (text) => text.split(`
+`).filter((l) => l.trim() !== "");
+function updatesOf(text) {
+  const items = [];
+  const seen = new Map;
+  for (const line of lines(text)) {
+    try {
+      const e = JSON.parse(line);
+      if (typeof e.ts !== "string" || typeof e.msg !== "string")
+        continue;
+      const type = typeof e.type === "string" ? e.type : "";
+      const isOwners = e.to === "dona";
+      if (!isOwners && !(e.to === "coordinator" && (type in BUILDER_KINDS)))
+        continue;
+      const at = Date.parse(e.ts);
+      if (Number.isNaN(at))
+        continue;
+      const from = typeof e.from === "string" && e.from !== "" ? e.from : isOwners ? "coordinator" : "builder";
+      const n = seen.get(e.ts) ?? 0;
+      seen.set(e.ts, n + 1);
+      items.push({
+        id: n === 0 ? e.ts : `${e.ts}-${n}`,
+        at,
+        text: e.msg,
+        from,
+        kind: isOwners ? "" : BUILDER_KINDS[type] ?? "",
+        card: typeof e.card === "string" ? e.card : null,
+        pr: typeof e.pr === "number" ? e.pr : null
+      });
+    } catch {}
+  }
+  return items;
+}
+function agentOfCwd(cwd) {
+  const lead = /\/leads\/([^/]+)/.exec(cwd);
+  if (lead)
+    return lead[1];
+  if (/\/worktrees?\//.test(cwd))
+    return "builder";
+  return cwd.split("/").filter(Boolean).pop() ?? "agent";
+}
+function reportsOf(text) {
+  const items = [];
+  for (const line of lines(text)) {
+    try {
+      const r = JSON.parse(line);
+      if (typeof r.at !== "number" || typeof r.title !== "string" || r.title.trim() === "")
+        continue;
+      const body = typeof r.body === "string" && r.body.trim() !== "" ? ` — ${r.body.trim()}` : "";
+      const next = typeof r.next === "string" && r.next.trim() !== "" ? ` Next: ${r.next.trim()}` : "";
+      items.push({
+        id: `r${r.at}`,
+        at: r.at,
+        text: `${r.title.trim()}${body}${next}`,
+        from: agentOfCwd(typeof r.cwd === "string" ? r.cwd : ""),
+        kind: typeof r.status === "string" ? r.status : "report",
+        card: null,
+        pr: null
+      });
+    } catch {}
+  }
+  return items;
+}
+var FACTORY_KINDS = { task: "task", "pr-opened": "PR opened", "pr-stage": "PR", "pr-left": "PR closed" };
+function factoryEventsOf(text) {
+  const items = [];
+  for (const line of lines(text)) {
+    try {
+      const e = JSON.parse(line);
+      if (typeof e.at !== "string" || typeof e.text !== "string" || typeof e.kind !== "string")
+        continue;
+      const kind = FACTORY_KINDS[e.kind];
+      const at = Date.parse(e.at);
+      if (kind === undefined || Number.isNaN(at))
+        continue;
+      items.push({ id: `f${e.at}-${items.length}`, at, text: e.text, from: "factory", kind, card: null, pr: null });
+    } catch {}
+  }
+  return items;
+}
+function mergeUpdates(...lists) {
+  return lists.flat().sort((a, b) => b.at - a.at).slice(0, MAX_UPDATES);
+}
+function cardNamesOf(text) {
+  try {
+    const cards = JSON.parse(text).cards ?? [];
+    return Object.fromEntries(cards.flatMap((c) => typeof c.id === "string" && typeof c.name === "string" ? [[c.id, c.name]] : []));
+  } catch {
+    return {};
+  }
+}
+var read2 = (exec, script) => exec("zsh", ["-c", script], { timeout: 5000 }).then((r) => r.code === 0 ? r.stdout : "", () => "");
+async function readUpdatesThroughShell(exec) {
+  const [events, board, dismissedText, reports, factory] = await Promise.all([
+    read2(exec, `cat "${COORDINATOR_EVENTS}"`),
+    read2(exec, `cat "${BOARD_FILE}"`),
+    read2(exec, `cat "${READ_FILE}"`),
+    read2(exec, `for f in "${REPORTS_DIR}"/*.json; do [ -f "$f" ] && { cat "$f"; echo; }; done`),
+    read2(exec, `tail -n 600 "${FACTORY_EVENTS}"`)
+  ]);
+  let dismissed = [];
+  try {
+    const parsed = dismissedText === "" ? [] : JSON.parse(dismissedText);
+    if (Array.isArray(parsed))
+      dismissed = parsed.filter((s) => typeof s === "string");
+  } catch {}
+  return {
+    items: mergeUpdates(updatesOf(events), reportsOf(reports), factoryEventsOf(factory)),
+    dismissed,
+    cards: cardNamesOf(board)
+  };
+}
+async function writeDismissed(exec, dismissed) {
+  const safe = dismissed.filter((s) => /^[0-9A-Za-z:.\-]+$/.test(s)).slice(-2000);
+  await exec("zsh", ["-c", `mkdir -p "$(dirname "${READ_FILE}")" && printf '%s' '${JSON.stringify(safe)}' > "${READ_FILE}"`], { timeout: 5000 }).catch(() => {
+    return;
+  });
+}
+var unreadUpdates = (state) => (state.items ?? []).filter((u) => !state.dismissed.includes(u.id));
+var unreadCount = (state) => unreadUpdates(state).length;
+var caption2 = (id, text) => ({ kind: "caption", id, text });
+var titleCase = (s) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+function updatesBlocks(state, now = Date.now()) {
+  if (state.items === null)
+    return [caption2("updates loading", "Reading the updates...")];
+  const unread = unreadUpdates(state);
+  if (unread.length === 0)
+    return [caption2("updates empty", "No updates. Everything the agents said has been read.")];
+  return [
+    { kind: "updates-bar", id: "updates bar", count: unread.length, label: "Dismiss all" },
+    ...unread.map((u) => ({
+      kind: "update",
+      id: u.id,
+      text: u.text,
+      by: [
+        titleCase(u.from),
+        u.kind,
+        u.card !== null && state.cards[u.card] !== undefined ? state.cards[u.card].slice(0, 32) : "",
+        u.pr === null ? "" : `PR #${u.pr}`
+      ].filter((part) => part !== "").join(" · "),
+      ago: shortAgo(Math.max(0, now - u.at)),
+      label: "Dismiss"
+    }))
+  ];
+}
 
 // src/draw-help.ts
 function helpBlocks(version) {
@@ -11709,11 +12133,11 @@ function moveRows(blocks, last, now, isFirst, isInput = false, sizes = NO_SIZES,
 }
 
 // src/paint-screen.ts
-import { v_flex as v_flex12 } from "gpui-base";
+import { v_flex as v_flex14 } from "gpui-base";
 
 // src/paint-blocks.ts
-import { div as div23 } from "gpui-kit";
-import { h_flex as h_flex13, v_flex as v_flex11 } from "gpui-base";
+import { div as div26 } from "gpui-kit";
+import { h_flex as h_flex15, v_flex as v_flex13 } from "gpui-base";
 
 // src/paint-field.ts
 import { div as div10 } from "gpui-kit";
@@ -11914,7 +12338,7 @@ function statusEl(s, p, isInert) {
 }
 
 // src/paint-row.ts
-import { div as div22 } from "gpui-kit";
+import { div as div23 } from "gpui-kit";
 import { h_flex as h_flex12, v_flex as v_flex10 } from "gpui-base";
 
 // src/paint-title-tint.ts
@@ -12135,6 +12559,7 @@ function addedLinesEls(r, lines, els, p, isLeft) {
 }
 
 // src/paint-body-line.ts
+import { div as div20 } from "gpui-kit";
 import { h_flex as h_flex10 } from "gpui-base";
 
 // src/paint-text.ts
@@ -12195,6 +12620,10 @@ function feedbackEl(f, t) {
 }
 
 // src/paint-body-line.ts
+var STAGE_PX = 12;
+var STAGE_GAP = 6;
+var stageColorOf = (state, t) => state === "done" ? colorOf(t, "success") : state === "current" ? colorOf(t, "tasks") : t.muted;
+var stageDotEl = (state, hint, t) => div20().flex_none().w(STAGE_PX).h(STAGE_PX).rounded(STAGE_PX / 2).border_1().border_color(stageColorOf(state, t)).when(state !== "todo", (e) => e.bg(stageColorOf(state, t))).tooltip(hint);
 var bodyLineEl = (l, above, t, isSelected, answers = [], p = null, isInert = false) => {
   const under = isSelected ? t.selected : t.background;
   const color = lineColor(t, under);
@@ -12206,6 +12635,8 @@ var bodyLineEl = (l, above, t, isSelected, answers = [], p = null, isInert = fal
   const armAt = above + LINE_HEIGHT / 2;
   const arm = armEl(PATH_X - EDGE + 1, ARM_END, armAt, color);
   const strokes = l.tree === "trunk" ? [trunkEl(0, null, t, isSelected)] : l.tree === "tee" ? [trunkEl(0, null, t, isSelected), arm] : l.tree === "last" ? [trunkEl(0, armAt + 1, t, isSelected), arm] : [];
+  if (l.stages)
+    return h_flex10().pl(MARK_W).pt(above).gap_x(STAGE_GAP).children(l.stages.dots.map((d, n) => stageDotEl(d, l.stages?.hints[n] ?? "", t)));
   const line = l.spans ? h_flex10().flex_wrap().pl(MARK_W).pt(above).children(spanWordEls(l.spans, textColor, p?.mono ?? null, t)) : l.lead ? h_flex10().flex_wrap().pl(MARK_W).pt(above).children([...wordEls(l.lead, t.foreground), ...wordEls(l.text, textColor)]) : partedTextEl(l.text, textColor, l.isOptionNote ? MARK_W + BUTTON_LABEL_X : MARK_W, t).pt(above);
   return line.relative().children(strokes);
 };
@@ -12226,15 +12657,15 @@ function panelFadeEl(r, m, p, el) {
 }
 
 // src/paint-warning.ts
-import { div as div21 } from "gpui-kit";
+import { div as div22 } from "gpui-kit";
 
 // src/paint-pr-status.ts
-import { div as div20 } from "gpui-kit";
+import { div as div21 } from "gpui-kit";
 import { h_flex as h_flex11 } from "gpui-base";
 function lineBoxEl(key, height, s, atRest, lineEl, p, name = key) {
   const startsAtOf = (m) => m.startsAt ?? boxOpensAt(p, `fit ${name}`, height, enterDelayMs(height ?? 0));
   const line = s === null ? height === undefined ? atRest : null : s.line;
-  const drawn = (line === null ? null : lineEl(line)) ?? div20();
+  const drawn = (line === null ? null : lineEl(line)) ?? div21();
   const faded = s === null || s.opacity === null ? drawn.id(name) : fadeEl(drawn.id(name), name, s.opacity, { duration: s.fadeMs, startsAt: startsAtOf(s) }, p);
   return springBox(`fit ${name}`, height).child(sizeEl(key, p, faded));
 }
@@ -12284,12 +12715,12 @@ function heldBoxEl(id, name, line, p, lineEl) {
   const key = warningId(id);
   const height = p.heights.get(warningBoxId(id)) ?? 0;
   const isOpen = height >= (p.heights.get(key) ?? 0);
-  const drawn = (line === null ? div21() : lineEl(line)).id(name);
+  const drawn = (line === null ? div22() : lineEl(line)).id(name);
   const faded = fadeEl(drawn, name, 0, { duration: isOpen ? LEAVE_FADE_MS : 0 }, p);
-  return div21().id(`fit ${name}`).flex_none().overflow_hidden().h(height).child(sizeEl(key, p, faded));
+  return div22().id(`fit ${name}`).flex_none().overflow_hidden().h(height).child(sizeEl(key, p, faded));
 }
 var isWarningDrawn = (r, m, p) => r.settled === null && (r.warning !== undefined || Boolean(m?.warning) || (p.heights.get(warningBoxId(r.id)) ?? 0) > 0);
-var rowWarningEl = (box, gap, trunk) => div21().relative().pt(gap).child(box).children(trunk ? [trunk] : []);
+var rowWarningEl = (box, gap, trunk) => div22().relative().pt(gap).child(box).children(trunk ? [trunk] : []);
 
 // src/paint-row.ts
 function rowEl(r, p) {
@@ -12306,7 +12737,7 @@ function rowEl(r, p) {
   const mark = markEl(shown.mark, t, markTintOf(shown, p)).id(`mark ${r.id}`);
   const trunk = trunkEl(LINE_HEIGHT, null, t, r.isSelected).id(`trunk ${r.id}`);
   const line = h_flex12().id(`title ${r.id}`).items_start().when(isPressable && isOpen, (e) => e.on_click((e, cx) => p.collapse(r.id, true, cx, e.modifiers.alt))).when(hasTree, (e) => e.relative().child(isTrunkFadingWithForm ? swapFadeEl(trunkSwapOf(swap, r, p), trunk) : panelFadeEl(r, m, p, trunk))).child(swap?.isMarkFaded ? swapFadeEl(swap, mark) : mark).child(titleTextEl(r, p, titleColorOf(r, p))).when(shown.age !== null, (e) => {
-    const age = div22().id(`age ${r.id}`).flex_none().ml(INSET).text_color(faintOf(t, r.isSelected ? t.selected : t.background)).child(shown.age ?? "");
+    const age = div23().id(`age ${r.id}`).flex_none().ml(INSET).text_color(faintOf(t, r.isSelected ? t.selected : t.background)).child(shown.age ?? "");
     return e.child(swap?.isAgeSwapped ? swapFadeEl(swap, age) : age);
   });
   const { lines, over } = titleLineEls(r, shown, m, p, (l, n) => {
@@ -12382,7 +12813,7 @@ function panelEl(r, shown, m, p, isLeaving, titleEnd) {
     ...body.els,
     ...warning ? [warning] : [],
     ...under.length && controls.length ? [
-      div22().pt(gapOf(firstControl)).child(fitEl(controlsKey, p, v_flex10().children(controls)))
+      div23().pt(gapOf(firstControl)).child(fitEl(controlsKey, p, v_flex10().children(controls)))
     ] : controls,
     ...under
   ];
@@ -12410,12 +12841,54 @@ function underEls(r, from, m, p, above) {
   ];
 }
 
+// src/paint-card.ts
+import { div as div24 } from "gpui-kit";
+import { h_flex as h_flex13, v_flex as v_flex11 } from "gpui-base";
+function cardEl(b, p) {
+  const { t } = p;
+  const tone = colorOf(t, b.tone);
+  const fill = b.done >= 10 ? t.done : t.ansi4;
+  const bar = h_flex13().flex_none().children(b.steps.map((name, i) => div24().id(`task step ${b.id} ${i}`).flex_none().text_size(19).text_color(i < b.done ? fill : t.foreground).when(i >= b.done, (e) => e.opacity(0.3)).tooltip(`${i + 1}. ${name}: ${i < b.done ? "done" : i === b.done ? "next" : "not started"}`).child("▰")));
+  const id = /\b([A-Z][A-Z0-9]*-\d+)\b/.exec(b.title);
+  const isLinked = b.url !== "";
+  const open = (e) => isLinked ? e.cursor_pointer().hover((s) => s.opacity(0.7)).on_click((_, cx) => {
+    cx.stop_propagation();
+    p.open(b.url);
+  }) : e;
+  const atStart = id !== null && id.index === 0;
+  const rest = atStart ? b.title.slice(id[1].length).replace(/^[:\s]+/, "") : b.title;
+  const titleEl = div24().min_w(0).font_semibold().whitespace_normal();
+  const head = h_flex13().gap(8).items_center().child(div24().flex_none().px(6).rounded(5).border_1().border_color(tone).text_color(tone).child(b.pill)).when(id !== null, (e) => e.child(open(div24().id(`task link ${b.id}`).flex_none().font_semibold().text_color(t.ansi4)).child(id[1])));
+  const title = id === null ? open(titleEl.id(`task link ${b.id}`).text_color(isLinked ? t.ansi4 : t.foreground)).child(b.title) : titleEl.child(rest);
+  const progress = h_flex13().gap(8).items_center().text_color(t.muted).child(bar).child(div24().flex_none().child(`${b.done}/10`)).child(div24().flex_1().min_w(0).truncate().child(b.next));
+  return div24().pl(EDGE).pr(EDGE).child(v_flex11().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(progress).child(head).child(title));
+}
+
+// src/paint-update.ts
+import { div as div25 } from "gpui-kit";
+import { h_flex as h_flex14, v_flex as v_flex12 } from "gpui-base";
+function updateEl(b, p) {
+  const { t } = p;
+  const head = h_flex14().items_center().text_color(t.muted).child(div25().flex_1().min_w(0).truncate().child(`${b.by} · ${b.ago}`)).child(div25().id(`update dismiss ${b.id}`).flex_none().px(6).rounded(5).border_1().border_color(t.border).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    p.dismiss(b.id, cx);
+  }).child(b.label));
+  return div25().pl(EDGE).pr(EDGE).child(v_flex12().gap(6).p(10).rounded(10).bg(t.raised).border_1().border_color(t.border).child(head).child(div25().min_w(0).whitespace_normal().text_color(t.foreground).child(b.text)));
+}
+function updatesBarEl(b, p) {
+  const { t } = p;
+  return div25().pl(EDGE).pr(EDGE).child(h_flex14().items_center().child(div25().flex_1().min_w(0).font_semibold().text_color(t.muted).child(`Updates ${b.count}`)).child(div25().id("update dismiss all").flex_none().px(6).rounded(5).border_1().border_color(t.border).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    p.dismiss("*", cx);
+  }).child(b.label)));
+}
+
 // src/paint-blocks.ts
 function prEl(b, p, isInert) {
   const { t } = p;
-  const title = h_flex13().items_start().child(div23().flex_1().min_w(0).font_semibold().whitespace_normal().child(b.title)).when(!p.isNarrow, (e) => e.child(div23().flex_none().ml(INSET).text_color(t.muted).child(b.number)));
+  const title = h_flex15().items_start().child(div26().flex_1().min_w(0).font_semibold().whitespace_normal().child(b.title)).when(!p.isNarrow, (e) => e.child(div26().flex_none().ml(INSET).text_color(t.muted).child(b.number)));
   const statusParts = (l) => [
-    ...p.isNarrow ? [div23().flex_none().text_color(t.muted).child(b.number)] : [],
+    ...p.isNarrow ? [div26().flex_none().text_color(t.muted).child(b.number)] : [],
     ...l.status ? [statusPartEl(l.status.text).text_color(colorOf(t, l.status.tone))] : [],
     ...l.unlisted.map((u) => statusPartEl(u).text_color(t.muted))
   ];
@@ -12425,34 +12898,34 @@ function prEl(b, p, isInert) {
     result: (f) => feedbackEl(f, t)
   });
   const warning = warningBoxEl(b.id, b.warning, p, (text) => lineEl(text, colorOf(t, "error"), 0).pt(CONTROL_GAP));
-  return v_flex11().pl(EDGE).pr(EDGE).child(sizeEl(prHeadId(b.id), p, title)).child(prStatusEl(b, p, (l) => div23().pt(INSIDE_GAP).child(partedEl(statusParts(l), t.muted)))).children([...tail.slice(0, 1), warning, ...tail.slice(1)]);
+  return v_flex13().pl(EDGE).pr(EDGE).child(sizeEl(prHeadId(b.id), p, title)).child(prStatusEl(b, p, (l) => div26().pt(INSIDE_GAP).child(partedEl(statusParts(l), t.muted)))).children([...tail.slice(0, 1), warning, ...tail.slice(1)]);
 }
 function textLineEl(b, p, isInert) {
   const { t } = p;
-  return v_flex11().pl(EDGE).pr(EDGE).child(warningBoxEl(b.id, b.warning ?? null, p, (text) => lineEl(text, colorOf(t, "error"), 0).pb(LIST_GAP))).child(h_flex13().gap(CONTROL_GAP).items_center().child(div23().flex_1().min_w(0).whitespace_normal().child(b.text ?? "")).when(b.buttons.length > 0, (e) => e.child(h_flex13().flex_none().gap(CONTROL_GAP).children(b.buttons.map((x) => buttonEl(x, p, isInert)))))).when(b.under !== null, (e) => e.child(lineEl(b.under ?? "", t.muted, 0))).when(b.feedback !== null, (e) => e.child(feedbackEl(b.feedback, t)));
+  return v_flex13().pl(EDGE).pr(EDGE).child(warningBoxEl(b.id, b.warning ?? null, p, (text) => lineEl(text, colorOf(t, "error"), 0).pb(LIST_GAP))).child(h_flex15().gap(CONTROL_GAP).items_center().child(div26().flex_1().min_w(0).whitespace_normal().child(b.text ?? "")).when(b.buttons.length > 0, (e) => e.child(h_flex15().flex_none().gap(CONTROL_GAP).children(b.buttons.map((x) => buttonEl(x, p, isInert)))))).when(b.under !== null, (e) => e.child(lineEl(b.under ?? "", t.muted, 0))).when(b.feedback !== null, (e) => e.child(feedbackEl(b.feedback, t)));
 }
 function countEls(b, left, p) {
   const fade = countFade(b.count, left, p.now);
   if (fade === null)
     return [];
   const name = `count ${b.id}`;
-  const el = div23().id(name).text_color(p.t.muted).child(`${SEP}${fade.count}`);
+  const el = div26().id(name).text_color(p.t.muted).child(`${SEP}${fade.count}`);
   return [fadeEl(el, name, fade.opacity, fade, p)];
 }
 function headingEl(b, p, isInert) {
   if (b.isLabel)
     return labelEl2(b, p, isInert);
   const { t } = p;
-  const buttons = h_flex13().flex_none().gap(CONTROL_GAP).items_center().children(b.buttons.map((x) => buttonEl(x, p, isInert)));
-  return h_flex13().pl(EDGE).pr(EDGE).items_center().when(b.mark !== null, (e) => e.child(markEl(b.mark, t))).child(div23().min_w(0).whitespace_normal().font_semibold().child(b.text)).children(countEls(b, p.motion.get(b.id)?.countLeft ?? null, p)).child(div23().flex_1()).when(b.aside !== undefined, (e) => e.child(div23().flex_none().ml(INSET).font_family(p.mono).text_color(t.muted).child(b.aside ?? ""))).child(buttons);
+  const buttons = h_flex15().flex_none().gap(CONTROL_GAP).items_center().children(b.buttons.map((x) => buttonEl(x, p, isInert)));
+  return h_flex15().pl(EDGE).pr(EDGE).items_center().when(b.mark !== null, (e) => e.child(markEl(b.mark, t))).child(div26().min_w(0).whitespace_normal().font_semibold().child(b.text)).children(countEls(b, p.motion.get(b.id)?.countLeft ?? null, p)).child(div26().flex_1()).when(b.aside !== undefined, (e) => e.child(div26().flex_none().ml(INSET).font_family(p.mono).text_color(t.muted).child(b.aside ?? ""))).child(buttons);
 }
 var countsEl = (counts, t) => {
-  const items = counts.items.map((c) => h_flex13().flex_none().children([
-    div23().flex_none().text_color(colorOf(t, c.mark.tone)).child(c.mark.text),
+  const items = counts.items.map((c) => h_flex15().flex_none().children([
+    div26().flex_none().text_color(colorOf(t, c.mark.tone)).child(c.mark.text),
     statusPartEl(`${NO_BREAK_SPACE}${c.text}`).text_color(t.muted)
   ]));
   const [first, ...rest] = items;
-  const head = h_flex13().flex_wrap().min_w(0).children([...wordEls(counts.label, t.muted), ...first ? [first] : []]);
+  const head = h_flex15().flex_wrap().min_w(0).children([...wordEls(counts.label, t.muted), ...first ? [first] : []]);
   return partedEl([head, ...rest], t.muted);
 };
 function foldEl(b, p, isInert) {
@@ -12467,7 +12940,7 @@ function foldEl(b, p, isInert) {
   };
   const fold = b.kind === "fold" ? b : null;
   const mark = fold?.mark;
-  return nestedEl(h_flex13().id(`fold ${b.id}`), mark === undefined ? b.depth : 0).pl(mark === undefined && fold?.isAtEdge !== true ? TEXT_X : EDGE).py(padOf(b)).items_start().text_color(fold?.level === "faint" ? faintOf(t) : t.muted).accessibility_label(b.text).when(!isInert, (e) => e.on_click((e, cx) => p.press(press, cx, e.modifiers.alt))).when(mark !== undefined, (e) => e.child(markEl(mark ?? null, t))).child(fold?.counts ? countsEl(fold.counts, t) : div23().min_w(0).whitespace_normal().child(b.text)).when(fold !== null, (e) => e.child(foldChevronEl(t, { isOpen: fold?.isOpen ?? false, isLive: !isInert, level: fold?.level ?? "muted" })));
+  return nestedEl(h_flex15().id(`fold ${b.id}`), mark === undefined ? b.depth : 0).pl(mark === undefined && fold?.isAtEdge !== true ? TEXT_X : EDGE).py(padOf(b)).items_start().text_color(fold?.level === "faint" ? faintOf(t) : t.muted).accessibility_label(b.text).when(!isInert, (e) => e.on_click((e, cx) => p.press(press, cx, e.modifiers.alt))).when(mark !== undefined, (e) => e.child(markEl(mark ?? null, t))).child(fold?.counts ? countsEl(fold.counts, t) : div26().min_w(0).whitespace_normal().child(b.text)).when(fold !== null, (e) => e.child(foldChevronEl(t, { isOpen: fold?.isOpen ?? false, isLive: !isInert, level: fold?.level ?? "muted" })));
 }
 function blockEl(b, p) {
   const { t } = p;
@@ -12496,25 +12969,31 @@ function blockEl(b, p) {
     const height = p.heights.get(b.id);
     const startsAt = (p.boxes.at(contentBoxId(b.id, m)) ?? p.now) + enterDelayMs(height ?? 0);
     const opening = isShownAsOpening ? { isOpen: m.box === "open" && height !== undefined, startsAt } : keepsButtonsFade;
-    return div23().pl(b.isAtEdge ? EDGE : TEXT_X).pr(EDGE).child(fieldEl(b.field, p, 0, isLeaving, opening));
+    return div26().pl(b.isAtEdge ? EDGE : TEXT_X).pr(EDGE).child(fieldEl(b.field, p, 0, isLeaving, opening));
   }
   if (b.kind === "note")
     return noteEl(b, t, (b.buttons ?? []).map((x) => buttonEl(x, p, isLeaving)));
+  if (b.kind === "card")
+    return cardEl(b, p);
+  if (b.kind === "update")
+    return updateEl(b, p);
+  if (b.kind === "updates-bar")
+    return updatesBarEl(b, p);
   if (b.kind === "caption")
-    return div23().pl(EDGE).pr(EDGE).text_color(t.muted).child(b.text);
+    return div26().pl(EDGE).pr(EDGE).text_color(t.muted).child(b.text);
   if (b.kind === "banner")
     return bannerEl(b.banner, t, b.buttons.map((x) => buttonEl(x, p, isLeaving, false, bannerFillOf(b.banner, t))), b.feedback ? feedbackEl(b.feedback, t) : null, b.after);
-  return div23();
+  return div26();
 }
 
 // src/paint-screen.ts
 function rootScreenEl(t, onWidth) {
-  return v_flex12().id("inbox").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(TEXT).line_height(LINE).on_size_change(onWidth);
+  return v_flex14().id("inbox").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(TEXT).line_height(LINE).on_size_change(onWidth);
 }
 function inboxScreenEl(args) {
   const { root, focus, header, overlay, tabs, banners, trimmedNote, blocks, isHelpShown, tab, paint, scroll, cx } = args;
   const { t } = paint;
-  return root.when(focus !== null, (e) => focus ? e.track_focus(focus) : e).on_key_down((event, keyCx) => args.onKey(event.keystroke, keyCx)).when(Boolean(header), (e) => e.child(header)).child(fitEl("tabs", paint, tabsEl(tabs, isHelpShown, paint))).child(fitEl("chrome", paint, v_flex12().children(banners.map((b) => bannerEl(b, t).mt(EDGE))).when(trimmedNote !== null, (e) => e.child(sessionNoteEl(trimmedNote ?? "", t))))).child(listEl({
+  return root.when(focus !== null, (e) => focus ? e.track_focus(focus) : e).on_key_down((event, keyCx) => args.onKey(event.keystroke, keyCx)).when(Boolean(header), (e) => e.child(header)).child(fitEl("tabs", paint, tabsEl(tabs, isHelpShown, paint, args.tasksCell ?? null, args.updatesCell ?? null))).child(fitEl("chrome", paint, v_flex14().children(banners.map((b) => bannerEl(b, t).mt(EDGE))).when(trimmedNote !== null, (e) => e.child(sessionNoteEl(trimmedNote ?? "", t))))).child(listEl({
     p: paint,
     scroll,
     place: isHelpShown ? "help" : tab,
@@ -12626,9 +13105,9 @@ async function writeLook(io, appHome, ended) {
 // src/paint-scope.ts
 function scopeBarEl(bar, menuOpen, onToggleMenu, onJumpAll, p) {
   if (!bar.showBar)
-    return div24().id("scope-bar-empty");
+    return div27().id("scope-bar-empty");
   const { t } = p;
-  return h_flex14().id("scope-bar").flex_none().px(EDGE).pt(EDGE).gap(SMALL_GAP).items_center().child(h_flex14().id("scope-trigger").h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().min_w(0).rounded(TAB_RADIUS).border_1().border_color(menuOpen ? t.muted : t.border).bg(menuOpen ? t.selected : t.raised).text_color(t.foreground).accessibility_label(bar.triggerAsks > 0 ? `${bar.triggerLabel}, ${bar.triggerAsks} asks` : bar.triggerDetail ? `${bar.triggerLabel}, ${bar.triggerDetail}` : bar.triggerLabel).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onToggleMenu(cx)).child(div24().min_w(0).truncate().font_semibold().child(bar.triggerLabel)).when(bar.triggerDetail !== null, (e) => e.child(div24().flex_none().font_normal().text_color(faintOf(t)).child(`· ${bar.triggerDetail ?? ""}`))).when(bar.triggerAsks > 0, (e) => e.child(div24().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(bar.triggerAsks)))).child(chevronEl(menuOpen, t, false, t.muted))).child(div24().flex_1()).when(bar.elsewhereAsks > 0, (e) => e.child(h_flex14().id("scope-elsewhere").flex_none().h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).text_color(colorOf(t, "needsYou")).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onJumpAll(cx)).child(`+${bar.elsewhereAsks} elsewhere`)));
+  return h_flex16().id("scope-bar").flex_none().px(EDGE).pt(EDGE).gap(SMALL_GAP).items_center().child(h_flex16().id("scope-trigger").h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().min_w(0).rounded(TAB_RADIUS).border_1().border_color(menuOpen ? t.muted : t.border).bg(menuOpen ? t.selected : t.raised).text_color(t.foreground).accessibility_label(bar.triggerAsks > 0 ? `${bar.triggerLabel}, ${bar.triggerAsks} asks` : bar.triggerDetail ? `${bar.triggerLabel}, ${bar.triggerDetail}` : bar.triggerLabel).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onToggleMenu(cx)).child(div27().min_w(0).truncate().font_semibold().child(bar.triggerLabel)).when(bar.triggerDetail !== null, (e) => e.child(div27().flex_none().font_normal().text_color(faintOf(t)).child(`· ${bar.triggerDetail ?? ""}`))).when(bar.triggerAsks > 0, (e) => e.child(div27().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(bar.triggerAsks)))).child(chevronEl(menuOpen, t, false, t.muted))).child(div27().flex_1()).when(bar.elsewhereAsks > 0, (e) => e.child(h_flex16().id("scope-elsewhere").flex_none().h(BUTTON_H).px(INSET).items_center().rounded(TAB_RADIUS).text_color(colorOf(t, "needsYou")).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onJumpAll(cx)).child(`+${bar.elsewhereAsks} elsewhere`)));
 }
 function scopeMenuOverlayEl(bar, selectedIndex, onSelect, onClose, p) {
   const { t } = p;
@@ -12637,13 +13116,13 @@ function scopeMenuOverlayEl(bar, selectedIndex, onSelect, onClose, p) {
   bar.menuItems.forEach((item, index) => {
     if (item.section !== prevSection && item.section !== "views") {
       const heading = item.section === "needsYou" ? "Needs you" : "Fleets";
-      rows.push(div24().px(INSET).pt(CONTROL_GAP).text_color(faintOf(t)).child(heading));
+      rows.push(div27().px(INSET).pt(CONTROL_GAP).text_color(faintOf(t)).child(heading));
     }
     prevSection = item.section;
     const isHighlighted = index === selectedIndex;
-    rows.push(h_flex14().id(`scope-option-${item.id}`).h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().when(isHighlighted, (e) => e.bg(t.selected)).when(!isHighlighted, (e) => e.hover((s) => s.bg(t.hover))).on_click((_e, cx) => onSelect(item.scope, cx)).child(div24().w(14).flex_none().text_color(t.muted).child(item.isActive ? "✓" : "")).child(h_flex14().flex_1().min_w(0).gap(SMALL_GAP).items_center().child(div24().when(Boolean(item.detail), (e) => e.flex_none()).when(!item.detail, (e) => e.min_w(0).truncate()).when(item.isActive, (e) => e.font_semibold()).text_color(t.foreground).child(item.label)).when(Boolean(item.detail), (e) => e.child(div24().min_w(0).truncate().text_color(faintOf(t)).child(item.detail ?? "")))).when(item.asksCount > 0, (e) => e.child(div24().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(item.asksCount)))).when(item.asksCount === 0 && item.sessionsCount > 1, (e) => e.child(div24().flex_none().text_color(faintOf(t)).child(String(item.sessionsCount)))));
+    rows.push(h_flex16().id(`scope-option-${item.id}`).h(BUTTON_H).px(INSET).gap(SMALL_GAP).items_center().when(isHighlighted, (e) => e.bg(t.selected)).when(!isHighlighted, (e) => e.hover((s) => s.bg(t.hover))).on_click((_e, cx) => onSelect(item.scope, cx)).child(div27().w(14).flex_none().text_color(t.muted).child(item.isActive ? "✓" : "")).child(h_flex16().flex_1().min_w(0).gap(SMALL_GAP).items_center().child(div27().when(Boolean(item.detail), (e) => e.flex_none()).when(!item.detail, (e) => e.min_w(0).truncate()).when(item.isActive, (e) => e.font_semibold()).text_color(t.foreground).child(item.label)).when(Boolean(item.detail), (e) => e.child(div27().min_w(0).truncate().text_color(faintOf(t)).child(item.detail ?? "")))).when(item.asksCount > 0, (e) => e.child(div27().flex_none().font_semibold().text_color(colorOf(t, "needsYou")).child(String(item.asksCount)))).when(item.asksCount === 0 && item.sessionsCount > 1, (e) => e.child(div27().flex_none().text_color(faintOf(t)).child(String(item.sessionsCount)))));
   });
-  return div24().id("scope-menu-layer").absolute().inset_0().child(div24().id("scope-menu-scrim").absolute().inset_0().on_click((_e, cx) => onClose(cx))).child(v_flex13().id("scope-menu").absolute().top(EDGE + BUTTON_H + CONTROL_GAP).left(EDGE).right(EDGE).max_h(320).overflow_y_scroll().rounded(BOX_RADIUS).border_1().border_color(t.border).bg(t.raised).py(CONTROL_GAP).children(rows));
+  return div27().id("scope-menu-layer").absolute().inset_0().child(div27().id("scope-menu-scrim").absolute().inset_0().on_click((_e, cx) => onClose(cx))).child(v_flex15().id("scope-menu").absolute().top(EDGE + BUTTON_H + CONTROL_GAP).left(EDGE).right(EDGE).max_h(320).overflow_y_scroll().rounded(BOX_RADIUS).border_1().border_color(t.border).bg(t.raised).py(CONTROL_GAP).children(rows));
 }
 function renderInboxView(host, env, cx) {
   const { t, mono, zoom } = env;
@@ -12669,9 +13148,18 @@ function renderInboxView(host, env, cx) {
       focusTerminal: (terminal) => host.focusTerminal(terminal),
       hereIo: (projectFolder, machine) => host.hereIo(projectFolder, machine, pressCx)
     }) : b.does.is === "focusTerminal" ? host.focusTerminal() : host.apply(buttonEvents(b.does, host.ui, "click", isAll), pressCx, b),
+    open: (url) => host.openUrl(url),
+    dismiss: (id, dismissCx) => host.dismissUpdate(id, dismissCx),
     collapse: (id, isCollapsed, collapseCx, isAll) => pinned ? host.scopes.toggleCollapse(id, collapseCx) : host.apply(titleClickEvents(host.ui, id, isCollapsed, isAll === true), collapseCx),
     select: (id, selectCx) => pinned ? host.scopes.selectRow(id, selectCx) : host.apply(titleClickEvents(host.ui, id, false, false), selectCx),
-    pick: (tab, pickCx) => pinned ? host.scopes.pickTab(tab, pickCx) : host.apply([{ type: "show-tab", tab }], pickCx),
+    pick: (tab, pickCx) => {
+      host.closeTasks();
+      host.closeUpdates();
+      if (pinned)
+        host.scopes.pickTab(tab, pickCx);
+      else
+        host.apply([{ type: "show-tab", tab }], pickCx);
+    },
     motion: new Map,
     heights: host.heights,
     isAtOnce: (key) => isForming || resized.has(key),
@@ -12742,15 +13230,31 @@ function renderInboxView(host, env, cx) {
     if (isNew)
       host.apply([{ type: "list-input" }], listCx);
   };
+  const isTasksOpen = host.tasks.isOpen && !helpShown;
+  const isUpdatesOpen = host.updates.isOpen && !helpShown;
+  const updateCount = unreadCount(host.updates);
+  const taskCount = openTaskCount(host.tasks.read);
   const drawn = inboxScreenEl({
     root,
     focus: host.focus,
     header,
     overlay,
-    tabs,
+    tabs: isTasksOpen || isUpdatesOpen ? tabs.map((t) => ({ ...t, isSelected: false })) : tabs,
+    tasksCell: {
+      label: "Tasks",
+      badge: taskCount > 0 ? String(taskCount) : null,
+      isSelected: isTasksOpen && !isUpdatesOpen,
+      onPick: (c) => host.openTasks(c)
+    },
+    updatesCell: {
+      label: "Updates",
+      badge: updateCount > 0 ? String(updateCount) : null,
+      isSelected: isUpdatesOpen,
+      onPick: (c) => host.openUpdates(c)
+    },
     banners: scoped ? scoped.banners : screen?.is === "inbox" ? screen.banners : [],
     trimmedNote: !pinned && screen?.is === "inbox" ? screen.trimmedNote : null,
-    blocks: moved.blocks,
+    blocks: isUpdatesOpen ? updatesBlocks(host.updates) : isTasksOpen ? tasksBlocks(host.tasks) : moved.blocks,
     isHelpShown: helpShown,
     tab: activeTab,
     paint,
@@ -15914,6 +16418,8 @@ class Inbox extends View {
   });
   tracksOf = "";
   blocks = [];
+  tasks = NO_TASKS;
+  updates = NO_UPDATES;
   lastDraw = NO_DRAW;
   timeLeft = new Map;
   linesAbove = NO_LINES_ABOVE;
@@ -15956,6 +16462,10 @@ class Inbox extends View {
     const view = this.viewAt(now);
     if (view === null)
       return;
+    if (events.some((e) => e.type === "show-tab")) {
+      this.tasks = { ...this.tasks, isOpen: false };
+      this.updates = { ...this.updates, isOpen: false };
+    }
     const isMove = events.some(isLookMove);
     if (events.some((e) => e.type === "read"))
       this.shownRead = this.queue.shown;
@@ -16167,8 +16677,63 @@ class Inbox extends View {
     if (sessionId)
       this.load(sessionId, cx);
   }
+  openTasks(cx) {
+    const at = Date.now();
+    const isStale = this.tasks.readAt === null || at - this.tasks.readAt >= TASKS_REFRESH_MS;
+    this.updates = { ...this.updates, isOpen: false };
+    this.tasks = isStale ? { ...this.tasks, isOpen: true, readAt: at } : { ...this.tasks, isOpen: true };
+    if (isStale)
+      readBoardTasksThroughShell(exec).then((read) => {
+        this.tasks = { ...this.tasks, read };
+        cx.notify();
+      });
+    cx.notify();
+  }
+  openUrl(url) {
+    if (/^https?:\/\//.test(url))
+      herdrRun(["open", url], { cwd: "/", timeoutMs: 1e4 });
+  }
+  closeTasks() {
+    if (this.tasks.isOpen)
+      this.tasks = { ...this.tasks, isOpen: false };
+  }
+  openUpdates(cx) {
+    const at = Date.now();
+    const isStale = this.updates.readAt === null || at - this.updates.readAt >= UPDATES_REFRESH_MS;
+    this.tasks = { ...this.tasks, isOpen: false };
+    this.updates = isStale ? { ...this.updates, isOpen: true, readAt: at } : { ...this.updates, isOpen: true };
+    if (isStale)
+      readUpdatesThroughShell(exec).then((read) => {
+        this.updates = { ...this.updates, items: read.items, dismissed: read.dismissed, cards: read.cards };
+        cx.notify();
+      });
+    cx.notify();
+  }
+  closeUpdates() {
+    if (this.updates.isOpen)
+      this.updates = { ...this.updates, isOpen: false };
+  }
+  dismissUpdate(id, cx) {
+    const ids = id === "*" ? (this.updates.items ?? []).map((u) => u.id) : [id];
+    const dismissed = [...new Set([...this.updates.dismissed, ...ids])];
+    if (dismissed.length === this.updates.dismissed.length)
+      return;
+    this.updates = { ...this.updates, dismissed };
+    writeDismissed(exec, dismissed);
+    cx.notify();
+  }
   onKey(key, tabs, blocks, cx, menuItems = []) {
     const scopeMenuKey = this.scopes.scopeMenuOpen || this.ui.typing === null && !this.ui.isHelpShown && key === "s" && menuItems.length > 0;
+    if (key === TASKS_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
+      cx.stop_propagation();
+      this.openTasks(cx);
+      return;
+    }
+    if (key === UPDATES_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
+      cx.stop_propagation();
+      this.openUpdates(cx);
+      return;
+    }
     if (this.scopes.isPinned() || scopeMenuKey) {
       const handled = this.scopes.handleKey(key, tabs, blocks, cx, {
         leave: () => this.focusTerminal(),

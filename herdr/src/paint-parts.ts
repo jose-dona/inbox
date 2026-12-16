@@ -166,6 +166,7 @@ export const markEl = (m: Mark | null, t: Theme, tint: Theme[keyof Theme] | null
         .w(MARK_W)
         .flex_none()
         .text_color(tint ?? (m === null || m.tone === null ? t.muted : colorOf(t, m.tone)))
+        .when(m?.hint !== undefined, e => e.tooltip(m?.hint ?? ''))
         .when(m?.isRunning === true, e => e.loop('opacity', { from: 1, to: 0.3, period: RUNNING_PULSE_MS }))
         .child(m?.text ?? '')
 

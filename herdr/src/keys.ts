@@ -1,3 +1,4 @@
+import { tabFlags } from './tab-flags'
 import { COLLAPSE_KEY, FOLD_ALL_KEY, UNDO_KEY } from '../../core/view/help'
 import type { ShownTab } from '../../core/view/tabs'
 import type { UiEvent } from '../../core/view/ui-controller-types'
@@ -10,7 +11,9 @@ import type { TabCell } from './draw'
  */
 type KeyMove = { is: 'event'; event: UiEvent } | { is: 'press'; button: Button } | { is: 'leave' } | null
 
-function stepTab(tabs: TabCell[], by: 1 | -1): ShownTab | null {
+function stepTab(all: TabCell[], by: 1 | -1): ShownTab | null {
+  // The arrows skip the Status tab while the tab row leaves it out.
+  const tabs = tabFlags.hideStatus ? all.filter(t => t.id !== 'overview') : all
   const at = tabs.findIndex(t => t.isSelected)
 
   return tabs[(at + by + tabs.length) % tabs.length]?.id ?? null

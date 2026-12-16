@@ -237,6 +237,10 @@ export type Paint = {
   /** `isAll` is set while Option is held, which folds or opens every fold of the tab when the button is a fold. */
   press: (b: Button, cx: Context, isAll?: boolean) => void
   select: (id: string, cx: Context) => void
+  /** Opens a link in the computer's browser. */
+  open: (url: string) => void
+  /** Dismisses the update with this id. */
+  dismiss: (id: string, cx: Context) => void
   /** Collapses row `id`, or expands and selects it. */
   collapse: (id: string, isCollapsed: boolean, cx: Context, isAll?: boolean) => void
   pick: (tab: ShownTab, cx: Context) => void

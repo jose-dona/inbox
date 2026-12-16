@@ -1,10 +1,11 @@
 import { Background, PathBuilder, div } from 'gpui-kit'
-import type { Element } from 'gpui-kit'
+import type { Context, Element } from 'gpui-kit'
 import { h_flex, v_flex } from 'gpui-base'
 import type { BannerView } from '../../core/view/banners'
 import type { BannerTone } from '../../core/view/tones'
 import { HELP_COPY } from '../../core/view/help'
 import { fitTabs, tabName } from '../../core/view/tabs'
+import { tabFlags } from './tab-flags'
 import { BANNER_PAD_Y_PT } from '../../core/view/layout'
 import { ENTER_FADE_MS, LEAVE_FADE_MS, enterDelayMs } from '../../core/view/row-motion'
 import { HEIGHT_SPRING } from '../../core/view/springs'
@@ -59,8 +60,42 @@ const helpIconEl = (t: Theme, isSelected: boolean): Element =>
  * The tabs show their words where the row in words fits on one line, else their symbols, as `fitTabs` decides. The
  * words never wrap, so a draw before the copy's new width reaches the look cuts the row instead of changing its height.
  */
-export function tabsEl(tabs: DrawnTab[], isHelpShown: boolean, p: Paint): Element {
+/** The Tasks cell the Herdr look adds after the shared tabs. Its state lives in the look, not the shared tab list. */
+export type TasksCell = { label: string; badge: string | null; isSelected: boolean; onPick: (cx: Context) => void }
+
+/** One cell of the Tasks tab, styled as the shared tabs are. */
+function tasksCellEl(cell: TasksCell, p: Paint, id = 'tab tasks'): Element {
   const { t } = p
+  return h_flex()
+    .id(id)
+    .h(BUTTON_H)
+    .px(INSET)
+    .items_center()
+    .rounded(TAB_RADIUS)
+    .accessibility_label(cell.badge ? `${cell.label}, ${cell.badge}` : cell.label)
+    .when(cell.isSelected, e => e.bg(t.raised).text_color(t.foreground).font_semibold())
+    .when(!cell.isSelected, e => e.text_color(t.muted).hover(s => s.text_color(t.foreground)))
+    .on_click((_e, cx) => cell.onPick(cx))
+    .child(cell.label)
+    .when(cell.badge !== null, e =>
+      e.child(
+        div()
+          .font_normal()
+          .pl(SMALL_GAP)
+          .child(cell.badge ?? ''),
+      ),
+    )
+}
+
+export function tabsEl(
+  allTabs: DrawnTab[],
+  isHelpShown: boolean,
+  p: Paint,
+  tasks: TasksCell | null = null,
+  updates: TasksCell | null = null,
+): Element {
+  const { t } = p
+  const tabs = tabFlags.hideStatus ? allTabs.filter(tab => tab.id !== 'overview') : allTabs
   const wordsWidth = p.heights.widthOf(TAB_WORDS)
   const isWordsFit = wordsWidth === undefined || wordsWidth <= p.tabRowRoom
   const { naming } = fitTabs([p.tabRowRoom], name => name === 'symbols' || isWordsFit)
@@ -95,6 +130,8 @@ export function tabsEl(tabs: DrawnTab[], isHelpShown: boolean, p: Paint): Elemen
           .when(tab.badge !== null, e => e.child(countEl(tab, p)))
       }),
     )
+    .when(tasks !== null, e => e.child(tasksCellEl(tasks!, p)))
+    .when(updates !== null, e => e.child(tasksCellEl(updates!, p, 'tab updates')))
     .child(div().flex_1())
     .child(
       h_flex()

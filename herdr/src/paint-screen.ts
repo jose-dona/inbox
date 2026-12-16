@@ -5,7 +5,7 @@ import type { ShownTab } from '../../core/view/tabs'
 import type { Block } from './blocks'
 import type { DrawnTab } from './tab-counts'
 import { blockEl } from './paint-blocks'
-import { bannerEl, sessionNoteEl, tabsEl } from './paint-chrome'
+import { bannerEl, sessionNoteEl, tabsEl, type TasksCell } from './paint-chrome'
 import { listEl } from './paint-list'
 import type { ListScroll } from './paint-list'
 import { fitEl, spacedEls } from './paint-space'
@@ -32,6 +32,8 @@ export function inboxScreenEl(args: {
   header?: Element | null
   overlay?: Element | null
   tabs: DrawnTab[]
+  tasksCell?: TasksCell | null
+  updatesCell?: TasksCell | null
   banners: BannerView[]
   trimmedNote: string | null
   blocks: Block[]
@@ -52,7 +54,7 @@ export function inboxScreenEl(args: {
     .when(focus !== null, e => (focus ? e.track_focus(focus) : e))
     .on_key_down((event, keyCx) => args.onKey(event.keystroke, keyCx))
     .when(Boolean(header), e => e.child(header!))
-    .child(fitEl('tabs', paint, tabsEl(tabs, isHelpShown, paint)))
+    .child(fitEl('tabs', paint, tabsEl(tabs, isHelpShown, paint, args.tasksCell ?? null, args.updatesCell ?? null)))
     .child(
       fitEl(
         'chrome',

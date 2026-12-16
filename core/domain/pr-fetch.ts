@@ -84,11 +84,15 @@ export function sessionPrs(s: Pick<Session, 'ledger' | 'prViews' | 'place'>): Se
   }
 }
 
+/** Repositories whose PRs the tab never shows: the factory's own scripts, which are not product work. */
+export const IGNORED_REPOS = ['time-loop/dmj-skills']
+
 /**
  * A linked PR the tab leaves out for good, by `isKeptPr`: its view says someone else wrote it, or that it was merged
  * or closed before a fetch found it open. A fetch skips it, and a task naming it keeps its Open PR step.
  */
 export function isLeftOut(prState: Pick<PrViews, 'views'>, ref: string): boolean {
+  if (IGNORED_REPOS.includes(parseRef(ref).repo.toLowerCase())) return true
   const view = prState.views[ref]
 
   return view !== undefined && !isKeptPr(view)

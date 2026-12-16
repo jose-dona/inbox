@@ -1,4 +1,5 @@
 import { mock } from 'bun:test'
+import { tabFlags } from '../src/tab-flags'
 
 import { SESSION_LABEL } from '../../core/remote/herdr-labels'
 import type { UiEvent } from '../../core/view/ui-controller-types'
@@ -460,3 +461,6 @@ export async function openPanel(built?: InboxClass) {
 
   return { panel, paint, click, press, settle, measure, publish, run, cx }
 }
+
+// The look hides the Status tab; the tests that exercise Status draw it.
+tabFlags.hideStatus = false

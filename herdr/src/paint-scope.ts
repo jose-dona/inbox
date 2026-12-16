@@ -6,6 +6,8 @@ import type { ShownTab } from '../../core/view/tabs'
 import { newRowsOf } from '../../core/view/ui-controller-tabs'
 import type { UiEvent, UiState } from '../../core/view/ui-controller-types'
 import type { Block, Button } from './blocks'
+import { openTaskCount, tasksBlocks, type TasksState } from './tasks-tab'
+import { unreadCount, updatesBlocks, type UpdatesState } from './updates-tab'
 import type { HereIo } from './run-here'
 import type { BoxAims } from './box-aims'
 import { NO_DRAW, buttonEvents, drawOf, fieldHints, isAnswerDraw, titleClickEvents } from './controller'
@@ -234,6 +236,7 @@ type Read = Extract<ReadSession, { is: 'read' }>
 
 /** Hosts the GPUI element tree and motion pass for `Inbox.render()`. */
 type InboxRenderHost = {
+  openUrl: (url: string) => void
   ui: UiState
   sessionId: string | null
   followed: Followed
@@ -267,6 +270,13 @@ type InboxRenderHost = {
   look: LookReports
   scroll: ListScroll | null
   scopes: ScopeController
+  tasks: TasksState
+  openTasks(cx: Context): void
+  closeTasks(): void
+  updates: UpdatesState
+  openUpdates(cx: Context): void
+  closeUpdates(): void
+  dismissUpdate(id: string, cx: Context): void
   viewAt(now: number): SessionView | null
   apply(events: UiEvent[], cx: Context, from?: Button | null): void
   focusTerminal(terminal?: string): void
@@ -309,14 +319,20 @@ export function renderInboxView(
         : b.does.is === 'focusTerminal'
           ? host.focusTerminal()
           : host.apply(buttonEvents(b.does, host.ui, 'click', isAll), pressCx, b),
+    open: url => host.openUrl(url),
+    dismiss: (id, dismissCx) => host.dismissUpdate(id, dismissCx),
     collapse: (id, isCollapsed, collapseCx, isAll) =>
       pinned
         ? host.scopes.toggleCollapse(id, collapseCx)
         : host.apply(titleClickEvents(host.ui, id, isCollapsed, isAll === true), collapseCx),
     select: (id, selectCx) =>
       pinned ? host.scopes.selectRow(id, selectCx) : host.apply(titleClickEvents(host.ui, id, false, false), selectCx),
-    pick: (tab: ShownTab, pickCx) =>
-      pinned ? host.scopes.pickTab(tab, pickCx) : host.apply([{ type: 'show-tab', tab }], pickCx),
+    pick: (tab: ShownTab, pickCx) => {
+      host.closeTasks()
+      host.closeUpdates()
+      if (pinned) host.scopes.pickTab(tab, pickCx)
+      else host.apply([{ type: 'show-tab', tab }], pickCx)
+    },
     motion: new Map(),
     heights: host.heights,
     isAtOnce: key => isForming || resized.has(key),
@@ -461,15 +477,32 @@ export function renderInboxView(
     if (isNew) host.apply([{ type: 'list-input' }], listCx)
   }
 
+  // While Help shows, it takes the body, as it does for the shared tabs.
+  const isTasksOpen = host.tasks.isOpen && !helpShown
+  const isUpdatesOpen = host.updates.isOpen && !helpShown
+  const updateCount = unreadCount(host.updates)
+  const taskCount = openTaskCount(host.tasks.read)
   const drawn = inboxScreenEl({
     root,
     focus: host.focus,
     header,
     overlay,
-    tabs,
+    tabs: isTasksOpen || isUpdatesOpen ? tabs.map(t => ({ ...t, isSelected: false })) : tabs,
+    tasksCell: {
+      label: 'Tasks',
+      badge: taskCount > 0 ? String(taskCount) : null,
+      isSelected: isTasksOpen && !isUpdatesOpen,
+      onPick: c => host.openTasks(c),
+    },
+    updatesCell: {
+      label: 'Updates',
+      badge: updateCount > 0 ? String(updateCount) : null,
+      isSelected: isUpdatesOpen,
+      onPick: c => host.openUpdates(c),
+    },
     banners: scoped ? scoped.banners : screen?.is === 'inbox' ? screen.banners : [],
     trimmedNote: !pinned && screen?.is === 'inbox' ? screen.trimmedNote : null,
-    blocks: moved.blocks,
+    blocks: isUpdatesOpen ? updatesBlocks(host.updates) : isTasksOpen ? tasksBlocks(host.tasks) : moved.blocks,
     isHelpShown: helpShown,
     tab: activeTab,
     paint,

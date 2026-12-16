@@ -65,6 +65,15 @@ import type { ShownPress } from '../../core/view/shown-press'
 import { LookReports } from './look-reports'
 import { isPaneShown, ownPaneId } from './status-look'
 import { startBackground } from './background'
+import { NO_TASKS, readBoardTasksThroughShell, TASKS_KEY, TASKS_REFRESH_MS, type TasksState } from './tasks-tab'
+import {
+  NO_UPDATES,
+  readUpdatesThroughShell,
+  UPDATES_KEY,
+  UPDATES_REFRESH_MS,
+  writeDismissed,
+  type UpdatesState,
+} from './updates-tab'
 
 const { queueIo, hereIo, run: herdrRun, placeOn } = herdrIo({ exec, hc, readTextFile, writeTextFile, home, appHome })
 
@@ -110,6 +119,10 @@ export default class Inbox extends View {
   tracksOf = ''
   /** The blocks of the last draw, whose buttons give a key's press its label and effects. */
   blocks: Block[] = []
+  /** The Tasks tab's state: open, and the last read of the factory list. Herdr-only; the shared tabs do not know it. */
+  tasks: TasksState = NO_TASKS
+  /** The Updates tab's state: open, the coordinator's messages, and which the owner dismissed. Herdr-only. */
+  updates: UpdatesState = NO_UPDATES
   lastDraw: LastDraw = NO_DRAW
   timeLeft: ReadonlyMap<string, TimeLeft> = new Map()
   linesAbove: LinesAbove = NO_LINES_ABOVE
@@ -163,6 +176,10 @@ export default class Inbox extends View {
     const now = Date.now()
     const view = this.viewAt(now)
     if (view === null) return
+    if (events.some(e => e.type === 'show-tab')) {
+      this.tasks = { ...this.tasks, isOpen: false }
+      this.updates = { ...this.updates, isOpen: false }
+    }
     const isMove = events.some(isLookMove)
     if (events.some(e => e.type === 'read')) this.shownRead = this.queue.shown
     if (isMove && this.movedAt <= this.tracks.drawnAt) this.fetched.note(this, this.readSession, this.ui, now)
@@ -371,10 +388,76 @@ export default class Inbox extends View {
     if (sessionId) this.load(sessionId, cx)
   }
 
+  /**
+   * Opens the Tasks tab. The factory list is read in the background when the last read is old, and the tab draws the
+   * tasks it has until the read lands.
+   */
+  openTasks(cx: Context): void {
+    const at = Date.now()
+    const isStale = this.tasks.readAt === null || at - this.tasks.readAt >= TASKS_REFRESH_MS
+    this.updates = { ...this.updates, isOpen: false }
+    this.tasks = isStale ? { ...this.tasks, isOpen: true, readAt: at } : { ...this.tasks, isOpen: true }
+    if (isStale)
+      void readBoardTasksThroughShell(exec).then(read => {
+        this.tasks = { ...this.tasks, read }
+        cx.notify()
+      })
+    cx.notify()
+  }
+
+  /** Closes the Tasks tab, so a shared tab or a scope shows its own body. */
+  /** Opens a web link in the browser; anything else is ignored. */
+  openUrl(url: string): void {
+    if (/^https?:\/\//.test(url)) void herdrRun(['open', url], { cwd: '/', timeoutMs: 10_000 })
+  }
+
+  closeTasks(): void {
+    if (this.tasks.isOpen) this.tasks = { ...this.tasks, isOpen: false }
+  }
+
+  /** Opens the Updates tab. The coordinator's messages are read in the background when the last read is old. */
+  openUpdates(cx: Context): void {
+    const at = Date.now()
+    const isStale = this.updates.readAt === null || at - this.updates.readAt >= UPDATES_REFRESH_MS
+    this.tasks = { ...this.tasks, isOpen: false }
+    this.updates = isStale ? { ...this.updates, isOpen: true, readAt: at } : { ...this.updates, isOpen: true }
+    if (isStale)
+      void readUpdatesThroughShell(exec).then(read => {
+        this.updates = { ...this.updates, items: read.items, dismissed: read.dismissed, cards: read.cards }
+        cx.notify()
+      })
+    cx.notify()
+  }
+
+  closeUpdates(): void {
+    if (this.updates.isOpen) this.updates = { ...this.updates, isOpen: false }
+  }
+
+  /** Marks an update as read, and saves the list so it stays dismissed. */
+  dismissUpdate(id: string, cx: Context): void {
+    // '*' dismisses every message the tab holds.
+    const ids = id === '*' ? (this.updates.items ?? []).map(u => u.id) : [id]
+    const dismissed = [...new Set([...this.updates.dismissed, ...ids])]
+    if (dismissed.length === this.updates.dismissed.length) return
+    this.updates = { ...this.updates, dismissed }
+    void writeDismissed(exec, dismissed)
+    cx.notify()
+  }
+
   onKey(key: string, tabs: TabCell[], blocks: Block[], cx: Context, menuItems: readonly ScopeMenuItem[] = []): void {
     const scopeMenuKey =
       this.scopes.scopeMenuOpen ||
       (this.ui.typing === null && !this.ui.isHelpShown && key === 's' && menuItems.length > 0)
+    if (key === TASKS_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
+      cx.stop_propagation()
+      this.openTasks(cx)
+      return
+    }
+    if (key === UPDATES_KEY && this.ui.typing === null && !this.ui.isHelpShown && !this.scopes.scopeMenuOpen) {
+      cx.stop_propagation()
+      this.openUpdates(cx)
+      return
+    }
     if (this.scopes.isPinned() || scopeMenuKey) {
       const handled = this.scopes.handleKey(
         key,

@@ -35,7 +35,13 @@ export type Tone =
   | 'muted'
   | null
 
-export type Mark = { text: string; tone: Tone; isRunning: boolean }
+export type Mark = {
+  text: string
+  tone: Tone
+  isRunning: boolean
+  /** Hover text for the mark, such as a task's status name. */
+  hint?: string
+}
 
 /** A change to what the look shows, which no host sees: an unfold, opening Asks at a row, or Help. */
 export type ViewChange =
@@ -122,6 +128,8 @@ export type BodyLine = {
   part: BodyPart
   lead?: string
   text: string
+  /** A row of stage circles in place of `text`: each one's state, and the hover text it shows. */
+  stages?: { dots: ('done' | 'current' | 'todo')[]; hints: string[] }
   /** `text` as the spans of its inline Markdown, for the agent's words, which the line draws in place of `text`. */
   spans?: DrawnSpan[]
   tone: Tone
@@ -411,6 +419,10 @@ export type Block =
   | { kind: 'gap'; id: string; isMilestoneStep?: true }
   /** A muted line at the edge that names the blocks under it, as Other PRs. */
   | { kind: 'caption'; id: string; text: string }
+  | { kind: 'update'; id: string; text: string; by: string; ago: string; label: string }
+  | { kind: 'updates-bar'; id: string; count: number; label: string }
+  /** A task as a raised card: its status pill and title, then the ten-step bar, the count and the next step. */
+  | { kind: 'card'; id: string; pill: string; tone: Tone; title: string; url: string; done: number; steps: string[]; next: string }
   /**
    * A message in the list, as the PRs tab's GitHub notice, with the buttons that act on its problem at its end. `after`
    * is muted text after the lead, as the stop's age.
